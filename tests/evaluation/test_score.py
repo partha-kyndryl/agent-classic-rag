@@ -85,6 +85,18 @@ def test_abstentions_and_confident_wrong(gold_and_corpus):
     assert result.confident_wrong == 1
 
 
+def test_errored_records_are_not_confident_wrong_or_correct(gold_and_corpus):
+    packets, _ = gold_and_corpus
+    packet = packets["s7so-l1-0001"]
+    result = score.score_record(
+        answer_record(packet, error="exceeded time limit"), packet, tier="l1", bucket="l1",
+        paragraph_count=lambda _: 99, judge=never_judge,
+    )
+    assert result.errored == 1
+    assert result.confident_wrong == 0
+    assert result.correct == 0
+
+
 def test_weighted_fact_fallback_and_count_equality(gold_and_corpus):
     packets, _ = gold_and_corpus
     packet = packets["s7so-l3-0006"]
@@ -132,6 +144,22 @@ def test_citation_metrics_use_distinct_docs_and_zero_based_work_paragraphs(gold_
     assert result.citation_gold_overlap == 0.75
 
 
+def test_score_results_uses_source_corpus_unless_overridden(tmp_path):
+    cfg = load_config()
+    work_root = tmp_path / "work-corpus"
+    (work_root / "knowledge_base").mkdir(parents=True)
+    (work_root / "knowledge_base" / "work_only.md").write_text("A work-only paragraph.")
+    cfg["paths"]["work_corpus"] = str(work_root)
+    packet = score.load_packets(ROOT / cfg["paths"]["entlore"] / "golden_packets.jsonl")["s7so-l1-0001"]
+    record = answer_record(packet, citations=["work_only#p0"])
+
+    default_score, = score.score_results([record], cfg, never_judge)
+    work_score, = score.score_results([record], cfg, never_judge, corpus_root=work_root)
+
+    assert default_score.citation_valid == 0
+    assert work_score.citation_valid == 1
+
+
 def test_cli_writes_scores_and_grouped_summary(gold_and_corpus, tmp_path, monkeypatch):
     packets, corpus = gold_and_corpus
     cfg = load_config()
@@ -161,6 +189,7 @@ def test_cli_writes_scores_and_grouped_summary(gold_and_corpus, tmp_path, monkey
     report = summary.read_text()
     assert "Judge spend for this scoring run (USD) = 0.000000" in report
     assert "## By bucket" in report and "## By tier" in report
+    assert "Errored" in report
     assert "citation gold overlap (lower bound)" in report
     assert "| oracle | R0 | test | 2 | 1 | 50.0% |" in report
     assert "| 0.030000 | 0.030000 | 3.000 | 3.800 |" in report
