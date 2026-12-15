@@ -146,14 +146,26 @@ def build_server(custodian: str, root: Path) -> MCPServer:
 
     @server.tool(name="describe")
     def tool_describe() -> dict:
+        """Return this custodian's name, document count, format notes, and newest mtime."""
         return describe(root, custodian)
 
     @server.tool(name="list_documents")
     def tool_list_documents(offset: int = 0, limit: int = 50, name_contains: str = None) -> list:
+        """List documents as {doc_id, filename}, sorted by filename.
+
+        offset/limit page through the list; name_contains filters to doc_ids containing
+        that substring, case-insensitive.
+        """
         return list_documents(root, offset, limit, name_contains)
 
     @server.tool(name="search")
     def tool_search(pattern: str, max_results: int = 20, context_lines: int = 1) -> list:
+        """Search document contents and filenames with a case-insensitive regex.
+
+        Returns up to max_results matches as {doc_id, paragraph, snippet}, where paragraph
+        is the 0-based paragraph index and snippet includes context_lines lines of context
+        around the matched line.
+        """
         try:
             return search(root, pattern, max_results, context_lines)
         except ValueError as e:
@@ -161,6 +173,11 @@ def build_server(custodian: str, root: Path) -> MCPServer:
 
     @server.tool(name="read_document")
     def tool_read_document(doc_id: str, start_paragraph: int = 0, end_paragraph: int = None) -> list:
+        """Return a document's paragraphs, each labelled "[doc_id#pN]" with N 0-based.
+
+        start_paragraph/end_paragraph (end exclusive) select a slice of paragraphs;
+        by default the whole document is returned.
+        """
         try:
             return read_document(root, doc_id, start_paragraph, end_paragraph)
         except ValueError as e:
@@ -168,6 +185,7 @@ def build_server(custodian: str, root: Path) -> MCPServer:
 
     @server.tool(name="get_metadata")
     def tool_get_metadata(doc_id: str) -> dict:
+        """Return a document's doc_id, size, mtime, sha256, YAML frontmatter, and first heading."""
         try:
             return get_metadata(root, doc_id)
         except ValueError as e:

@@ -93,10 +93,11 @@ class Coordinator:
         for custodian, client in self._clients.items():
             result = self._run(client.list_tools())
             for t in result.tools:
+                name = f"{custodian}__{t.name}"
                 specs.append({
                     "toolSpec": {
-                        "name": f"{custodian}__{t.name}",
-                        "description": t.description or "",
+                        "name": name,
+                        "description": t.description or name,
                         "inputSchema": {"json": t.input_schema},
                     }
                 })
