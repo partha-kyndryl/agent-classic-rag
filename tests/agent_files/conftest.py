@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 
 from common.config import load_config
@@ -64,5 +66,6 @@ class ScriptedBedrock:
         self.calls = []
 
     def converse(self, **kw):
-        self.calls.append(kw)
+        # messages is mutated in place by the caller after this returns, so snapshot it now.
+        self.calls.append(copy.deepcopy(kw))
         return self.responses.pop(0)

@@ -23,6 +23,9 @@ VERIFY_NOTE = ("Before giving your final answer, re-check that every claim you a
                "supported by a paragraph you actually read with read_document; drop or qualify any "
                "claim that is not, and cite only paragraphs you read.")
 
+FORCED_FINAL_TEXT = ("Budget exhausted. Give the final answer now in the required JSON. "
+                      "Do not call tools.")
+
 
 def _load_skill_spec() -> dict:
     return {
@@ -69,10 +72,17 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
 
     sys_prompt = system_prompt(params, skill_names)
     final_text = None
+    forced = False
+    forced_stop = False
 
     while True:
-        use_tools = tools if within_limits() else None
-        result = llm.converse("answer", messages, system=sys_prompt, tools=use_tools,
+        if not within_limits() and not forced:
+            messages[-1]["content"].append({"text": FORCED_FINAL_TEXT})
+            forced = True
+
+        # Bedrock Converse rejects toolUse/toolResult blocks without toolConfig, so tools
+        # stay on the request even once a limit is hit; FORCED_FINAL_TEXT asks it not to use them.
+        result = llm.converse("answer", messages, system=sys_prompt, tools=tools,
                                purpose=f"{system}:answer")
         llm_calls += 1
         input_tokens += result.input_tokens
@@ -87,8 +97,13 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
         tool_uses = [b["toolUse"] for b in message.get("content", []) if "toolUse" in b]
         trace.append({"stopReason": stop_reason, "content": message.get("content", [])})
 
-        if use_tools is None or stop_reason != "tool_use" or not tool_uses:
+        if stop_reason != "tool_use" or not tool_uses:
             final_text = result.text
+            break
+
+        if forced:
+            trace.append({"forced_stop": True})
+            forced_stop = True
             break
 
         result_blocks = []
@@ -100,7 +115,10 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
                 tool_calls += 1
                 try:
                     if name == "load_skill":
-                        text = (skills_dir / f"{args['name']}.md").read_text()
+                        skill_name = args.get("name")
+                        if skill_name not in skill_names:
+                            raise ValueError(f"unknown skill: {skill_name!r}")
+                        text = (skills_dir / f"{skill_name}.md").read_text()
                         ledger.log(system, "query", "load_skill", component="skills",
                                    trigger="per_question")
                     else:
@@ -114,9 +132,12 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
                                                   "status": "error" if is_error else "success"}})
         messages.append({"role": "user", "content": result_blocks})
 
-    answer, citations, abstained = parse_answer(final_text)
+    if forced_stop:
+        answer, citations, abstained = "INSUFFICIENT_EVIDENCE", [], True
+    else:
+        answer, citations, abstained = parse_answer(final_text)
     return {
-        "answer": "" if answer is None else str(answer),
+        "answer": answer,
         "citations": citations,
         "abstained": abstained,
         "llm_calls": llm_calls,

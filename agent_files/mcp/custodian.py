@@ -62,27 +62,6 @@ def list_documents(root: Path, offset: int = 0, limit: int = 50, name_contains: 
     return [{"doc_id": p.stem, "filename": p.name} for p in page]
 
 
-def _paragraph_spans(text: str) -> list:
-    """1-indexed (start_line, end_line, text) per paragraph, in document order."""
-    lines = text.split("\n")
-    spans = []
-    start = None
-    buf = []
-    for i, line in enumerate(lines, start=1):
-        if line.strip() == "":
-            if buf:
-                spans.append((start, i - 1, "\n".join(buf)))
-                buf = []
-                start = None
-        else:
-            if start is None:
-                start = i
-            buf.append(line)
-    if buf:
-        spans.append((start, len(lines), "\n".join(buf)))
-    return spans
-
-
 def search(root: Path, pattern: str, max_results: int = 20, context_lines: int = 1) -> list:
     root = Path(root).resolve()
     try:
@@ -116,21 +95,17 @@ def search(root: Path, pattern: str, max_results: int = 20, context_lines: int =
     for path in matched_files:
         if len(results) >= max_results:
             break
-        text = path.read_text(errors="replace")
-        lines = text.split("\n")
         doc_id = path.stem
-        for idx, (start_line, end_line, para) in enumerate(_paragraph_spans(text), start=1):
+        # Same paragraphs() used by read_document, so paragraph indices can never diverge.
+        for idx, para in enumerate(paragraphs(path.read_text(errors="replace"))):
             if len(results) >= max_results:
                 break
             if not regex.search(para):
                 continue
-            match_line = start_line
-            for ln in range(start_line, end_line + 1):
-                if regex.search(lines[ln - 1]):
-                    match_line = ln
-                    break
-            lo = max(0, match_line - 1 - context_lines)
-            hi = min(len(lines), match_line + context_lines)
+            lines = para.split("\n")
+            match_line = next((i for i, ln in enumerate(lines) if regex.search(ln)), 0)
+            lo = max(0, match_line - context_lines)
+            hi = min(len(lines), match_line + context_lines + 1)
             results.append({"doc_id": doc_id, "paragraph": idx, "snippet": "\n".join(lines[lo:hi])})
     return results
 
@@ -139,7 +114,7 @@ def read_document(root: Path, doc_id: str, start_paragraph: int = 0, end_paragra
     path = resolve_doc_path(root, doc_id)
     paras = paragraphs(path.read_text(errors="replace"))
     sliced = paras[start_paragraph:end_paragraph]
-    return [f"[{doc_id}#p{start_paragraph + i + 1}] {p}" for i, p in enumerate(sliced)]
+    return [f"[{doc_id}#p{start_paragraph + i}] {p}" for i, p in enumerate(sliced)]
 
 
 def get_metadata(root: Path, doc_id: str) -> dict:

@@ -40,4 +40,19 @@ def test_read_document_labels_match_paragraphs(mini_corpus):
     text = (kb_root / "kb_doc_a.md").read_text()
     expected = paragraphs(text)
     labeled = read_document(kb_root, "kb_doc_a")
-    assert labeled == [f"[kb_doc_a#p{i + 1}] {p}" for i, p in enumerate(expected)]
+    assert labeled == [f"[kb_doc_a#p{i}] {p}" for i, p in enumerate(expected)]
+
+
+def test_read_document_start_paragraph_is_0_indexed(mini_corpus):
+    kb_root = mini_corpus / "knowledge_base"
+    labeled = read_document(kb_root, "kb_doc_a", start_paragraph=1)
+    assert labeled[0].startswith("[kb_doc_a#p1]")
+
+
+def test_search_paragraph_index_points_at_the_matched_paragraph(mini_corpus):
+    kb_root = mini_corpus / "knowledge_base"
+    text = (kb_root / "kb_doc_a.md").read_text()
+    paras = paragraphs(text)
+    results = search(kb_root, "postgres")
+    hit = next(r for r in results if r["doc_id"] == "kb_doc_a")
+    assert "postgres" in paras[hit["paragraph"]].lower()
