@@ -1,0 +1,57 @@
+# TysonHolyfield experiment config. Single source of truth for both systems.
+aws:
+  profile: kdadmin
+  region: us-west-2
+
+# Allowance: OpenAI models on Bedrock + Titan v2 embeddings. Nothing else.
+models:
+  answer: openai.gpt-oss-120b-1:0      # both systems
+  rerank: openai.gpt-oss-20b-1:0       # Tyson R2+ listwise LLM rerank
+  judge: openai.gpt-oss-120b-1:0       # free-text fact_match only, blind
+  embed: amazon.titan-embed-text-v2:0  # Tyson only
+allowed_models:
+  - openai.gpt-oss-120b-1:0
+  - openai.gpt-oss-20b-1:0
+  - amazon.titan-embed-text-v2:0
+
+# USD per 1M tokens, Bedrock on-demand us-west-2 (AWS Price List API, 2026-12-15).
+pricing_per_mtok:
+  openai.gpt-oss-120b-1:0: {input: 0.15, output: 0.60}
+  openai.gpt-oss-20b-1:0: {input: 0.07, output: 0.30}
+  amazon.titan-embed-text-v2:0: {input: 0.02, output: 0.0}
+
+inference:
+  temperature: 0
+  max_output_tokens: 2048
+  max_retries: 2
+
+budget:
+  hard_stop_usd: 40.0        # projected cumulative spend across all runs
+  spend_log: runs/spend.jsonl
+
+paths:
+  entlore: data/entlore                 # gold lives here; never readable by systems
+  source_corpus: data/entlore/corpus    # pristine, never modified
+  work_corpus: runs/corpus              # copy both systems read; mutated by maintenance tests
+  runs: runs                            # traces, indexes, ledgers (gitignored)
+  results: results                      # committed, no raw document text
+  questions: data/selected_questions.json
+  ops_ledger: runs/ops_ledger.jsonl
+
+# Collection folder -> custodian name
+custodians:
+  knowledge_base: knowledge_base
+  reports: reports
+  faults: incidents
+
+selection:
+  seed: 7
+  buckets:            # name: how many (null = all)
+    cross: null       # gold evidence spans >1 collection (48)
+    l2_single: 24
+    l1: 12
+    l3_single: 6      # answerable, single collection
+    unanswerable_single: 6
+  dev_fraction: 0.5
+
+abstain_token: INSUFFICIENT_EVIDENCE
