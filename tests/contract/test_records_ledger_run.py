@@ -1,0 +1,67 @@
+import json
+import subprocess
+import sys
+
+import pytest
+
+from common.ledger import Ledger
+from common.prompts import ANSWER_RULES, parse_answer
+from common.records import AnswerRecord, read_jsonl, write_jsonl
+
+from .conftest import ROOT
+
+
+def rec(**kw):
+    base = dict(question_id="s7so-l1-0004", system="tyson", rung="R0", split="dev",
+                answer="PostgreSQL", citations=["kb_doc_a#p1", "kb_doc_c"], abstained=False,
+                llm_calls=1, tool_calls=0, input_tokens=10, output_tokens=5, cost_usd=0.0,
+                latency_s=0.1, model="openai.gpt-oss-120b-1:0", error=None, trace_path=None)
+    base.update(kw)
+    return AnswerRecord(**base)
+
+
+def test_answer_record_roundtrip(tmp_path):
+    p = tmp_path / "r.jsonl"
+    write_jsonl(p, [rec(), rec(question_id="q2")])
+    assert [r.question_id for r in read_jsonl(p)] == ["s7so-l1-0004", "q2"]
+
+
+def test_citation_format_is_validated():
+    with pytest.raises(ValueError):
+        rec(citations=["see the incident doc"])
+    with pytest.raises(ValueError):
+        rec(system="other")
+
+
+def test_shared_prompt_and_parser():
+    assert "INSUFFICIENT_EVIDENCE" in ANSWER_RULES and "#p" in ANSWER_RULES
+    a, c, abst = parse_answer('```json\n{"answer": "PostgreSQL", "citations": ["kb_doc_a#p1"]}\n```')
+    assert (a, c, abst) == ("PostgreSQL", ["kb_doc_a#p1"], False)
+    assert parse_answer('{"answer": "INSUFFICIENT_EVIDENCE", "citations": []}')[2] is True
+    a, c, abst = parse_answer("no json here")
+    assert (a, c, abst) == ("no json here", [], False)
+
+
+def test_ledger_records_operations(cfg):
+    led = Ledger(cfg)
+    with led.op("tyson", "build", "embed_corpus", component="titan-embeddings",
+                trigger="per_change", artifacts=["runs/tyson/index.faiss"], stale_risk=True) as o:
+        o.cost_usd = 0.05
+    led.log("holyfield", "query", "search", component="mcp:reports", trigger="per_question")
+    rows = [json.loads(line) for line in open(cfg["paths"]["ops_ledger"])]
+    assert rows[0]["operation"] == "embed_corpus" and rows[0]["cost_usd"] == 0.05
+    assert rows[0]["wall_s"] >= 0 and rows[0]["stale_risk"] is True
+    assert rows[1]["phase"] == "query" and rows[1]["system"] == "holyfield"
+    with pytest.raises(ValueError):
+        led.log("tyson", "deploy", "x", component="y", trigger="once")
+
+
+def test_run_cli_drives_a_system_module(tmp_path):
+    out = tmp_path / "out.jsonl"
+    r = subprocess.run([sys.executable, "-m", "evaluation.run", "--system-module",
+                        "tests.contract.dummy_system", "--rung", "D0", "--split", "dev",
+                        "--limit", "2", "--out", str(out)],
+                       cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    rows = list(read_jsonl(out))
+    assert len(rows) == 2 and rows[0].rung == "D0"

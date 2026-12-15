@@ -1,0 +1,60 @@
+import pytest
+
+from common.llm import LLM, BudgetExceeded
+
+from .conftest import FakeBedrock
+
+MSG = [{"role": "user", "content": [{"text": "hi"}]}]
+
+
+def test_cost_is_metered_and_persisted_across_instances(cfg, fake):
+    r = LLM(cfg, client=fake).converse("answer", MSG, purpose="tyson:answer")
+    # gpt-oss-120b: 1000 in * 0.15/1M + 100 out * 0.60/1M
+    assert r.cost_usd == pytest.approx(0.00021)
+    assert (r.text, r.input_tokens, r.output_tokens) == ("ok", 1000, 100)
+    assert r.latency_s >= 0 and r.raw["stopReason"] == "end_turn"
+    assert LLM(cfg, client=FakeBedrock()).spent_usd() == pytest.approx(0.00021)
+
+
+def test_budget_stops_before_the_call(cfg, fake):
+    cfg["budget"]["hard_stop_usd"] = 0.0001  # one max_tokens=2048 call projects > this
+    with pytest.raises(BudgetExceeded):
+        LLM(cfg, client=fake).converse("answer", MSG, purpose="x")
+    assert fake.calls == []
+
+
+def test_only_allowed_models_and_inference_settings(cfg, fake):
+    llm = LLM(cfg, client=fake)
+    with pytest.raises(ValueError):
+        llm.converse("mistral.mistral-large-3-675b-instruct", MSG, purpose="x")
+    assert fake.calls == []
+    llm.converse("answer", MSG, purpose="x", tools=[{"toolSpec": {"name": "t"}}])
+    kw = fake.calls[0]
+    assert kw["modelId"] == "openai.gpt-oss-120b-1:0"
+    assert kw["inferenceConfig"]["temperature"] == 0
+    assert kw["toolConfig"] == {"tools": [{"toolSpec": {"name": "t"}}]}
+
+
+def test_retries_are_capped(cfg):
+    flaky = FakeBedrock(fail=10)
+    with pytest.raises(Exception):
+        LLM(cfg, client=flaky, retry_sleep_s=0).converse("answer", MSG, purpose="x")
+    assert len(flaky.calls) == cfg["inference"]["max_retries"] + 1
+
+
+def test_embed_meters_titan(cfg, fake):
+    llm = LLM(cfg, client=fake)
+    vecs = llm.embed(["a", "b"], purpose="tyson:index")
+    assert vecs == [[0.1, 0.2], [0.1, 0.2]]
+    assert llm.spent_usd() == pytest.approx(20 * 0.02 / 1e6)
+
+
+def test_embed_retries_throttling_and_respects_budget(cfg):
+    flaky = FakeBedrock(fail=1)
+    assert LLM(cfg, client=flaky, retry_sleep_s=0).embed(["a"], purpose="x") == [[0.1, 0.2]]
+    assert len(flaky.calls) == 2
+    cfg["budget"]["hard_stop_usd"] = 0.0
+    fresh = FakeBedrock()
+    with pytest.raises(BudgetExceeded):
+        LLM(cfg, client=fresh).embed(["a"], purpose="x")
+    assert fresh.calls == []

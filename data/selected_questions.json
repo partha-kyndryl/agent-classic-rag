@@ -1,0 +1,674 @@
+[
+  {
+    "id": "s7so-l1-0032",
+    "question": "Who handled the LLM inference service incident?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l1-0034",
+    "question": "Who handled the k8s, volume incident?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l1-0139",
+    "question": "What is the background scheduler for test tasks in the Rinys inference server branch?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l1-0159",
+    "question": "Who handled the storage IB switches, GPFS incident?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l1-0243",
+    "question": "can you pull what Elena Holt worked on for Cororum around Apr 19, 2027?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l1-0296",
+    "question": "What is the status of PD-scenario prediction accuracy in beleara?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l1-0332",
+    "question": "What is the completion percentage of the cororum refactor?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l1-0341",
+    "question": "In the Goraum ShengXin branch, which file is the main ShengXin business surface?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l1-0349",
+    "question": "What should I search for in user pod logs for NCCL timeouts?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l1-0357",
+    "question": "What did Owen Tucker accomplish on Halorova?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l1-0360",
+    "question": "Why did four Dorholm cluster nodes stay unchanged?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l1-0375",
+    "question": "What are the supported ServiceRole values in the lororys Model Server repository?",
+    "tier": "l1",
+    "bucket": "l1",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0016",
+    "question": "besides PEXI on Nov 11, 2026, what other incident did Grace Monroe work?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0017",
+    "question": "Besides the gateway incident, what other incident did Hazel Chandler handle?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0021",
+    "question": "besides Dalanent on Nov 11, 2026, what other incident did Ivan Carter work?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0025",
+    "question": "Did Brymarch or Daliantis run into more incidents? How many apiece?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0047",
+    "question": "Did NCCL or device plugin run into more incidents? How many apiece?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0053",
+    "question": "Did Dorness or Xananor run into more incidents? How many apiece?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0063",
+    "question": "Which had more incidents, Cororia or Xananor, and how many each?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0064",
+    "question": "Who's been involved in the Coranella Terminal bench refactoring work throughout?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0077",
+    "question": "Did Pexieon or umb-proxy run into more incidents? How many apiece?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0081",
+    "question": "How has the Wynalia next-generation framework refactor progressed so far?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0082",
+    "question": "does Casport show up as a one- or two-person effort in this knowledge base?",
+    "tier": "l2",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0089",
+    "question": "Who is working on both linking the CPT-to-SFT-to-RL flow for XANANELLA and advancing the regular RL training?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0094",
+    "question": "We released the defragmentation capability to administrators in the resource control-plane backend \u2014 which pool type does that defrag actually run against?",
+    "tier": "l2",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0095",
+    "question": "We hit constraints with the runC and CRIU path when sandboxes need bound ports \u2014 how did we work around that?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0098",
+    "question": "How has the cabling and rack deployment progress for the Wynfell cluster network build moved along so far?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0112",
+    "question": "Which productization project delivered Owen Tucker's consolidated password module handling policy, encryption, decryption, and historical corruption fixes?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0119",
+    "question": "How did Olivia Tucker's umbuys work change from her May 28 report to her June 12 report?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0122",
+    "question": "Between Iris Otis's two reports, how did the supplier error handling standardization work progress?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0129",
+    "question": "How did Julia Lawson's Oskworth end-to-end speedup change from the February 5 to the March 5 report?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0130",
+    "question": "How did Aiden Jarvis's lororys inference gateway network work change between the May 2 and May 15 reports?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0137",
+    "question": "How did Simon Quigley's pexalys resource-statistics work under Volcano progress from February 5 to February 6?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0139",
+    "question": "How did Daisy Kirby's coreor mixed-resolution work change from June 11 to June 27, 2027?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0143",
+    "question": "What happened with the NC paper that Henry Sawyer had to resubmit after it was rejected?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0147",
+    "question": "Which responders are named as handlers in both the vsan cluster conflict incident and the Nora Drake platform access-error incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0150",
+    "question": "Which handlers appear in both the vsan cluster conflict incident and the Rinenara instance scheduling incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0152",
+    "question": "Which handler responded to both the Daisy AdlerDorholm cluster GPFS lag incident and the storage inode file-creation failure incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0161",
+    "question": "Which handler worked on both the Beijing Oraport calico incident and the maraum2 resource loading failure incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0177",
+    "question": "Which handler is named in both the tausus cluster waiters incident and the customer scheduling incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0183",
+    "question": "Which responder handled both the Elasticsearch log-query incident and the Gemini GPU cordon incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0185",
+    "question": "Which responders handled both the Beloos cluster misconfiguration incident and the Beijing auriga job preemption incident?",
+    "tier": "l2",
+    "bucket": "l2_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l2-0193",
+    "question": "Which responder appears both in the 2027-02-25 Galgrove storage incident and the 2026-03-30 inode exhaustion incident?",
+    "tier": "l2",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0194",
+    "question": "What CI checks did the reliability iteration add for the platform whose backend manages datasets, cases, and leaderboards?",
+    "tier": "l2",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l2-0199",
+    "question": "In the training fault-tolerance system, what injection model did the component that supervises training processes inside Pods switch to?",
+    "tier": "l2",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0018",
+    "question": "Who's working on Nexeova?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0031",
+    "question": "who works on the maraum Cororia development environment module?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0043",
+    "question": "Who did hands-on engineering work on loraeon's chat refactor, unified backend, or Quilholm Chat migration?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0055",
+    "question": "what's Paige Zimmer worked on, project-wise?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0056",
+    "question": "can you list the projects Xander Gardner's touched?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0058",
+    "question": "can you list the projects Grace Carter's touched?",
+    "tier": "l3",
+    "bucket": "l3_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0069",
+    "question": "can you list the projects Mia Gardner's touched?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0091",
+    "question": "Which operations workstream does Rachel Jarvis file her maraum access problems and DNS/domain troubleshooting under?",
+    "tier": "l3",
+    "bucket": "l3_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0095",
+    "question": "trying to book Bella Lawson's Oliiantis work to a campaign \u2014 which one?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0096",
+    "question": "which campaign does Bella Lawson's Fenalova work roll up to?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0098",
+    "question": "trying to book Bella Lawson's Quoreeon work to a campaign \u2014 which one?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0099",
+    "question": "what campaign is Umborantis under? Bella Nolan's the one working on it",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0104",
+    "question": "which campaign is Daisy Lawson's Cororia work under?",
+    "tier": "l3",
+    "bucket": "unanswerable_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0109",
+    "question": "which campaign is Elena Ellis's Fenalova work under?",
+    "tier": "l3",
+    "bucket": "l3_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0113",
+    "question": "which campaign does Fiona Ellis's Fenalova work roll up to?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0121",
+    "question": "trying to book Henry Bishop's Quoreeon work to a campaign \u2014 which one?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0125",
+    "question": "which campaign is Luna Sawyer's xalfield2 work under?",
+    "tier": "l3",
+    "bucket": "l3_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0127",
+    "question": "what campaign is Fenalova under? Ivan Bishop's the one working on it",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0136",
+    "question": "which campaign does Noah Underhill's Fenalova work roll up to?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0152",
+    "question": "trying to book Yvonne Vaughn's Dalaara work to a campaign \u2014 which one?",
+    "tier": "l3",
+    "bucket": "unanswerable_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0161",
+    "question": "which department does Mia Walsh's Coruella work fall under?",
+    "tier": "l3",
+    "bucket": "l3_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0163",
+    "question": "which department does Amber Mercer's Beleara work fall under?",
+    "tier": "l3",
+    "bucket": "l3_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0167",
+    "question": "what department is Bella Lawson's Yoreova work booked to?",
+    "tier": "l3",
+    "bucket": "unanswerable_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0173",
+    "question": "trying to book Daisy Otis's Goralos work to a department \u2014 which one?",
+    "tier": "l3",
+    "bucket": "unanswerable_single",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0198",
+    "question": "how many people are recorded working across Antares's projects?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0200",
+    "question": "across all of Rigel's projects, how many people show up total?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0206",
+    "question": "who's the lead on Cororum?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0215",
+    "question": "if Doris broke, which departments would feel it?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0217",
+    "question": "say GLM5 goes down \u2014 who's affected, department-wise?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0219",
+    "question": "say Grafana goes down \u2014 who's affected, department-wise?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0220",
+    "question": "say Harbor goes down \u2014 who's affected, department-wise?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0225",
+    "question": "Beyond framework contributions, which nexeova capabilities or deployment paths depend on RBG/RBGS?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0227",
+    "question": "Which departments run training, inference, evaluation, or deployment workflows on SGLang?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0230",
+    "question": "say Velmol25 goes down \u2014 who's affected, department-wise?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0232",
+    "question": "if Volcano broke, which departments would feel it?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0233",
+    "question": "which departments are exposed if something goes wrong with Yoranys?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0238",
+    "question": "Is Harbor used broadly, or is it really just one team's thing?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0240",
+    "question": "is dalanent used broadly across teams, or is it really just one team's thing?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0242",
+    "question": "Which projects rely on TiDB?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0247",
+    "question": "is UMA used broadly, or is it really just one team's thing?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0249",
+    "question": "is deepgemm a single-project dependency, or is it shared around?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0253",
+    "question": "which businesses and services does Fenridge manage?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0256",
+    "question": "what customers is Lororys serving right now?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0264",
+    "question": "what customers is Toruantis serving right now?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0266",
+    "question": "who's on the receiving end of DALIANTIS-NFS's work?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0267",
+    "question": "In Kara Monroe's 2027-04-17 report (4aeb9e1c), which external customers/tenants were brought online for umboent Umbays cluster management? Exclude internal codenames.",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0271",
+    "question": "which project serves Belbrook Data?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0275",
+    "question": "which customer received the 4 H20x machines configured with roce, docker, and nvidia-toolkit plus installation for 4 5090 machines?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "test"
+  },
+  {
+    "id": "s7so-l3-0279",
+    "question": "what project is behind the work for Quilfell AI?",
+    "tier": "l3",
+    "bucket": "cross",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0290",
+    "question": "what department is responsible for Falmora AI?",
+    "tier": "l3",
+    "bucket": "unanswerable_single",
+    "split": "dev"
+  },
+  {
+    "id": "s7so-l3-0292",
+    "question": "what department is responsible for Xaldale Data?",
+    "tier": "l3",
+    "bucket": "unanswerable_single",
+    "split": "test"
+  }
+]

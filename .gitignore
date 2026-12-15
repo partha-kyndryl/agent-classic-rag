@@ -1,5 +1,5 @@
 tmp/
-data/entlore/
+data/entlore
 .venv/
 __pycache__/
 *.pyc
