@@ -47,8 +47,8 @@ custodians:
 selection:
   seed: 7
   buckets:            # name: how many (null = all)
-    cross: null       # gold evidence spans >1 collection (48)
-    l2_single: 24
+    cross: null       # gold evidence spans >1 collection (44 = 40 answerable + 4 unanswerable)
+    l2_single: 28
     l1: 12
     l3_single: 6      # answerable, single collection
     unanswerable_single: 6

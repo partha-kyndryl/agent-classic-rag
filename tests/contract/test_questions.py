@@ -8,7 +8,7 @@ from common.select import select_questions
 
 from .conftest import ROOT, needs_data
 
-EXPECTED = {"cross": 48, "l2_single": 24, "l1": 12, "l3_single": 6, "unanswerable_single": 6}
+EXPECTED = {"cross": 44, "l2_single": 28, "l1": 12, "l3_single": 6, "unanswerable_single": 6}
 
 
 @needs_data

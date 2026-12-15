@@ -54,6 +54,9 @@ class FakeBedrock:
 
     def invoke_model(self, **kw):
         self.calls.append(kw)
+        if self.fail:
+            self.fail -= 1
+            raise type("ThrottlingException", (Exception,), {})("throttled")
         body = json.dumps({"embedding": [0.1, 0.2], "inputTextTokenCount": 10}).encode()
         return {"body": type("B", (), {"read": lambda self: body})()}
 

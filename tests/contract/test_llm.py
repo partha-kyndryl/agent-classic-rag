@@ -47,3 +47,14 @@ def test_embed_meters_titan(cfg, fake):
     vecs = llm.embed(["a", "b"], purpose="tyson:index")
     assert vecs == [[0.1, 0.2], [0.1, 0.2]]
     assert llm.spent_usd() == pytest.approx(20 * 0.02 / 1e6)
+
+
+def test_embed_retries_throttling_and_respects_budget(cfg):
+    flaky = FakeBedrock(fail=1)
+    assert LLM(cfg, client=flaky, retry_sleep_s=0).embed(["a"], purpose="x") == [[0.1, 0.2]]
+    assert len(flaky.calls) == 2
+    cfg["budget"]["hard_stop_usd"] = 0.0
+    fresh = FakeBedrock()
+    with pytest.raises(BudgetExceeded):
+        LLM(cfg, client=fresh).embed(["a"], purpose="x")
+    assert fresh.calls == []
