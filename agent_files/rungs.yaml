@@ -1,0 +1,17 @@
+# Rung params for Holyfield (agent + files). H0 < H1 < H2 add capability, not just prompt text.
+H0:
+  skills: false
+  verify: false
+H1:
+  skills: true
+  verify: false
+H2:
+  skills: true
+  verify: true
+
+# Shared investigation limits, enforced per question regardless of rung.
+limits:
+  max_llm_calls: 30
+  max_tool_calls: 25
+  max_read_chars: 200000
+  max_wall_s: 180
