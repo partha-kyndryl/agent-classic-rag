@@ -1,0 +1,33 @@
+# Example mutations for `python -m evaluation.freshness`, one of each kind, shaped for the
+# mini corpus format used in tests/contract/conftest.py (folders knowledge_base/reports/faults,
+# each a flat directory of .md files). `path` is relative to the work corpus. The lead will
+# replace this with the real mutations file against the full EntLORE corpus.
+
+- id: modify-db-engine
+  kind: modify
+  question_id: s7so-example-modify
+  path: knowledge_base/kb_doc_a.md
+  old: "Uses PostgreSQL."
+  new: "Uses MySQL."
+  expect_before: "PostgreSQL"
+  expect_after: "MySQL"
+
+- id: add-week4-report
+  kind: add
+  question_id: s7so-example-add
+  path: reports/rpt_c.md
+  content: |
+    ---
+    authors: Dee
+    ---
+
+    Week 4 done.
+  expect_before: "INSUFFICIENT_EVIDENCE"
+  expect_after: "Dee"
+
+- id: delete-incident-doc
+  kind: delete
+  question_id: s7so-example-delete
+  path: faults/kb_doc_c.md
+  expect_before: "Cy"
+  expect_after: "INSUFFICIENT_EVIDENCE"
