@@ -65,3 +65,17 @@ def test_run_cli_drives_a_system_module(tmp_path):
     assert r.returncode == 0, r.stderr
     rows = list(read_jsonl(out))
     assert len(rows) == 2 and rows[0].rung == "D0"
+
+
+def test_parser_handles_bare_abstention_non_objects_and_bad_citations():
+    assert parse_answer("INSUFFICIENT_EVIDENCE") == ("INSUFFICIENT_EVIDENCE", [], True)
+    assert parse_answer('{"answer": "INSUFFICIENT_EVIDENCE", "citations": ["kb_doc_a#p1"]}') == (
+        "INSUFFICIENT_EVIDENCE", [], True)
+    assert parse_answer('["a", "b"]') == ('["a", "b"]', [], False)
+    a, c, abst = parse_answer('{"answer": ["Ann", "Bo"], "citations": '
+                              '["kb_doc_a#p1", "kb_doc_a#p1-3", "see doc", 7, "rpt_b"]}')
+    assert (a, c, abst) == (["Ann", "Bo"], ["kb_doc_a#p1", "rpt_b"], False)
+
+
+def test_answer_rules_ask_for_lists_as_json_arrays():
+    assert "JSON array" in ANSWER_RULES

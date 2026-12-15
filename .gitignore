@@ -6,3 +6,4 @@ __pycache__/
 indexes/
 runs/
 .DS_Store
+*.egg-info/
