@@ -1,6 +1,9 @@
 import json
 import shutil
+from io import BytesIO
 from pathlib import Path
+from threading import Event
+from time import monotonic, sleep
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,9 +11,10 @@ import pytest
 
 from classic_rag import system
 from classic_rag.answer import evidence_block, parent_evidence
-from classic_rag.chunking import chunk_document
-from classic_rag.index import Index, rung_config, snapshot_path
+from classic_rag.chunking import Chunk, chunk_document
+from classic_rag.index import Index, embed, rung_config, snapshot_path
 from classic_rag.retrieve import bm25_search, dense_search, parse_rerank, rrf
+from classic_rag.system import LLM as IndexingLLM
 from common.corpus import Corpus
 from common.ledger import Ledger
 from common.llm import LLM
@@ -34,14 +38,17 @@ class ScriptedBedrock(FakeBedrock):
         self.reply = lambda _: '{"answer": "PostgreSQL", "citations": ["kb_doc_a#p1"]}'
 
     def converse(self, **kwargs):
-        self.text = self.reply(kwargs["messages"][0]["content"][0]["text"])
-        return super().converse(**kwargs)
+        response = super().converse(**kwargs)
+        response["output"]["message"]["content"][0]["text"] = self.reply(
+            kwargs["messages"][0]["content"][0]["text"]
+        )
+        return response
 
 
 @pytest.fixture
 def bedrock(cfg, monkeypatch):
     client = ScriptedBedrock()
-    monkeypatch.setattr(system, "LLM", lambda config: LLM(config, client=client))
+    monkeypatch.setattr(system, "LLM", lambda config: IndexingLLM(config, client=client))
     return client
 
 
@@ -102,6 +109,84 @@ def test_build_idempotence_and_context_cache(cfg, work, bedrock):
     assert bm25_search(Index.load(contextual_path).lexical, "migration", 8)
 
 
+def test_parallel_contextualization_matches_serial(cfg, tmp_path):
+    def reply(prompt):
+        sleep(0.025)
+        excerpt = prompt.rsplit("\n", 1)[-1]
+        return f" Context for {excerpt}. "
+
+    def contextualize(workers):
+        client = ScriptedBedrock()
+        client.reply = reply
+        llm = IndexingLLM(cfg, client=client)
+        # The final chunk shares a cache key with the first chunk.
+        chunks = {i: Chunk("d", "reports", 0, 0, [(0, f"excerpt {i % 16}")])
+                  for i in range(17)}
+        documents = {"d": ({"sha256": "document-hash"}, "Document body.")}
+        path = tmp_path / str(workers) / "index.zip"
+        operation = SimpleNamespace(cost_usd=0.0)
+        start = monotonic()
+        system._contextualize(chunks, documents, llm, cfg["models"]["rerank"], path,
+                              operation, workers=workers)
+        elapsed = monotonic() - start
+        contexts = [chunk.context for chunk in chunks.values()]
+        cache = {p.name: p.read_text() for p in (path.parent / "contexts").glob("*.txt")}
+        assert len(client.calls) == len(cache) == 16
+        assert contexts == [f"Context for excerpt {i % 16}." for i in range(17)]
+
+        cached = SimpleNamespace(cost_usd=0.0)
+        system._contextualize(chunks, documents, llm, cfg["models"]["rerank"], path,
+                              cached, workers=workers)
+        assert len(client.calls) == 16
+        assert cached.cost_usd == 0
+        return contexts, cache, operation.cost_usd, elapsed
+
+    assert rung_config("R3").workers == 8
+    serial_contexts, serial_cache, serial_cost, serial_time = contextualize(1)
+    contexts, cache, cost, elapsed = contextualize(8)
+    assert contexts == serial_contexts
+    assert cache == serial_cache
+    price = cfg["pricing_per_mtok"][cfg["models"]["rerank"]]
+    assert cost == pytest.approx(serial_cost)
+    assert cost == pytest.approx(16 * (30 * price["input"] + 5 * price["output"]) / 1e6)
+    assert elapsed < serial_time
+
+
+def test_parallel_embedding_preserves_order_and_batch_costs(cfg):
+    completed = []
+
+    class DelayedBedrock:
+        first_other_result = None
+
+        def invoke_model(self, **kwargs):
+            number = int(json.loads(kwargs["body"])["inputText"])
+            if number == 0 and self.first_other_result is not None:
+                assert self.first_other_result.wait(timeout=2)
+            completed.append(number)
+            if number != 0 and self.first_other_result is not None:
+                self.first_other_result.set()
+            return {"body": BytesIO(json.dumps({"embedding": [number, 1],
+                                                "inputTextTokenCount": number + 1}).encode())}
+
+    client = DelayedBedrock()
+    llm = IndexingLLM(cfg, client=client)
+    texts = [str(i) for i in range(19)]
+    serial = SimpleNamespace(cost_usd=0.0)
+    expected = embed(llm, cfg, texts, "embed_corpus", serial)
+    completed.clear()
+    client.first_other_result = Event()
+
+    parallel = SimpleNamespace(cost_usd=0.0)
+    vectors, tokens = embed(llm, cfg, texts, "embed_corpus", parallel, workers=8)
+    assert completed[0] != 0
+    assert (vectors, tokens) == expected == ([[i, 1] for i in range(19)], sum(range(1, 20)))
+    assert parallel.cost_usd == pytest.approx(serial.cost_usd)
+    rows = [json.loads(line) for line in Path(cfg["budget"]["spend_log"]).read_text().splitlines()]
+    assert all(row["purpose"].startswith("tyson:embed_corpus:") for row in rows)
+    assert len({row["purpose"] for row in rows[19:]}) == 8
+    assert parallel.cost_usd == pytest.approx(sum(row["cost"] for row in rows[19:]))
+
+
 def test_sync_modify_delete_and_add(cfg, work, bedrock):
     ledger = Ledger(cfg)
     path = snapshot_path(cfg, rung_config("R1"))
@@ -145,6 +230,14 @@ def test_sync_modify_delete_and_add(cfg, work, bedrock):
     trace = json.loads(Path(record.trace_path).read_text())
     assert "[kb_doc_a#p0] Freshterm lives here." in trace["final_prompt"]["user"]
     assert "Oldterm" not in trace["final_prompt"]["user"]
+
+    spend = [json.loads(line) for line in Path(cfg["budget"]["spend_log"]).read_text().splitlines()]
+    ops = [json.loads(line) for line in Path(cfg["paths"]["ops_ledger"]).read_text().splitlines()]
+    for operation, count in [("embed_corpus", 7), ("embed_changes", 2)]:
+        rows = [row for row in spend if row["purpose"].startswith(f"tyson:{operation}:")]
+        [step] = [row for row in ops if row["operation"] == operation]
+        assert len({row["purpose"] for row in rows}) == count
+        assert step["cost_usd"] == pytest.approx(sum(row["cost"] for row in rows))
 
 
 def test_evidence_format_and_parent_cap(work):
