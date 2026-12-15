@@ -79,3 +79,22 @@ def test_parser_handles_bare_abstention_non_objects_and_bad_citations():
 
 def test_answer_rules_ask_for_lists_as_json_arrays():
     assert "JSON array" in ANSWER_RULES
+
+
+def test_parser_takes_last_answer_object_after_inline_reasoning():
+    # gpt-oss on Bedrock sometimes writes reasoning as plain text before the JSON answer.
+    text = ('<reasoning>Doc says {"x": 1}. Answer: "A". Cite kb_doc_a#p5.'
+            '{"answer":"Bryford","citations":["kb_doc_a#p5"]}')
+    assert parse_answer(text) == ("Bryford", ["kb_doc_a#p5"], False)
+    two = '{"answer": "draft", "citations": []} then {"answer": ["A", "B"], "citations": ["rpt_b"]}'
+    assert parse_answer(two) == (["A", "B"], ["rpt_b"], False)
+
+
+def test_parser_trailing_abstain_token_after_reasoning():
+    assert parse_answer("<reasoning>nothing found</reasoning>\nINSUFFICIENT_EVIDENCE")[2] is True
+    assert parse_answer('<reasoning>x</reasoning>{"answer": "INSUFFICIENT_EVIDENCE"}')[2] is True
+
+
+def test_parser_object_without_answer_key_is_not_an_answer():
+    text = '{"doc_id": "rpt_b", "paragraph": 7, "snippet": "..."}'
+    assert parse_answer(text) == (text, [], False)
