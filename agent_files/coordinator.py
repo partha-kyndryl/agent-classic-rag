@@ -35,10 +35,12 @@ LIST_CUSTODIANS_SPEC = {
 
 
 class Coordinator:
-    def __init__(self, cfg: dict, work_corpus: Path, ledger, system: str = "holyfield"):
+    def __init__(self, cfg: dict, work_corpus: Path, ledger, system: str = "holyfield",
+                 compact: bool = False):
         self.cfg = cfg
         self.ledger = ledger
         self.system = system
+        self._compact = compact
         self._folders = cfg["custodians"]  # folder -> custodian name
         self._work_corpus = Path(work_corpus)
         self._loop = asyncio.new_event_loop()
@@ -59,10 +61,11 @@ class Coordinator:
             try:
                 async with AsyncExitStack() as stack:
                     for folder, custodian in self._folders.items():
+                        args = ["-m", ENTRYPOINTS[custodian], str(self._work_corpus / folder)]
+                        if self._compact:
+                            args.append("--compact")
                         params = StdioServerParameters(
-                            command=sys.executable,
-                            args=["-m", ENTRYPOINTS[custodian], str(self._work_corpus / folder)],
-                            cwd=str(ROOT),
+                            command=sys.executable, args=args, cwd=str(ROOT),
                         )
                         self._clients[custodian] = await stack.enter_async_context(Client(params))
                     self._ready.set()

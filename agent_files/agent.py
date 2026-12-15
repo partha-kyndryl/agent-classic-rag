@@ -1,7 +1,15 @@
 """One reasoning agent: Bedrock Converse via common.llm.LLM, driven by a tool-use loop
 against the coordinator's MCP tools (plus load_skill when the rung enables skills).
+
+H0-H2 are append-only: every message ever exchanged stays in `messages` and is re-sent on
+every call. H3 (``params["memory"] == "working"``) instead rebuilds the conversation from
+scratch each call out of a bounded evidence notebook, a search history log, and only the
+immediately preceding tool exchange - see `_run_working_memory`.
 """
+import json
+import re
 import time
+from collections import OrderedDict
 
 from common.prompts import ANSWER_RULES, parse_answer
 
@@ -16,6 +24,22 @@ INVESTIGATION_METHOD = """Investigation method:
 8. Abstain (reply exactly INSUFFICIENT_EVIDENCE) when the evidence is not sufficient.
 """
 
+H3_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't just grep them):
+1. Call list_custodians() and identify which custodian(s) could hold relevant evidence.
+2. Use search() only to find candidate documents and paragraphs - snippets are never
+   evidence, only pointers to documents worth opening.
+3. Open promising documents with read_document() and inspect the paragraphs around each
+   match.
+4. Follow references you find (wikilinks, names, incident ids, other custodians) when the
+   question needs them.
+5. keep(pointer, note) every paragraph, once read_document has shown you it bears on the
+   question; forget(pointer) anything that turns out not to matter. Anything not kept is
+   discarded at the end of this turn.
+6. Keep investigating while the notebook is insufficient to answer confidently.
+7. Answer only from the notebook, citing its pointers.
+8. Abstain (reply exactly INSUFFICIENT_EVIDENCE) when the notebook is not sufficient.
+"""
+
 SKILLS_NOTE = ("You also have a load_skill(name) tool. Available skills: {names}. Load the skill "
                "for a custodian before investigating it for the first time in this conversation.")
 
@@ -25,6 +49,14 @@ VERIFY_NOTE = ("Before giving your final answer, re-check that every claim you a
 
 FORCED_FINAL_TEXT = ("Budget exhausted. Give the final answer now in the required JSON. "
                       "Do not call tools.")
+
+H3_FORCED_FINAL_TEXT = ("Investigation budget exhausted. Answer now using only the notebook above; "
+                         "do not call tools.")
+
+NOTEBOOK_REMINDER = ("Reminder: only paragraphs you keep() survive to the next turn; any search or "
+                      "read_document result you do not keep is discarded after this turn.")
+
+READ_POINTER_RE = re.compile(r"^\[([A-Za-z0-9_.\-]+#p\d+)\]")
 
 
 def _load_skill_spec() -> dict:
@@ -41,6 +73,39 @@ def _load_skill_spec() -> dict:
     }
 
 
+def _keep_spec() -> dict:
+    return {
+        "toolSpec": {
+            "name": "keep",
+            "description": "Keep a paragraph you have read as evidence, with a short note on why "
+                            "it matters. pointer must be a doc_id#pN returned by read_document "
+                            "earlier in this question.",
+            "inputSchema": {"json": {
+                "type": "object",
+                "properties": {
+                    "pointer": {"type": "string"},
+                    "note": {"type": "string"},
+                },
+                "required": ["pointer", "note"],
+            }},
+        }
+    }
+
+
+def _forget_spec() -> dict:
+    return {
+        "toolSpec": {
+            "name": "forget",
+            "description": "Remove a paragraph pointer from the evidence notebook.",
+            "inputSchema": {"json": {
+                "type": "object",
+                "properties": {"pointer": {"type": "string"}},
+                "required": ["pointer"],
+            }},
+        }
+    }
+
+
 def system_prompt(params: dict, skill_names: list) -> list:
     parts = [ANSWER_RULES, INVESTIGATION_METHOD]
     if params["skills"]:
@@ -50,7 +115,73 @@ def system_prompt(params: dict, skill_names: list) -> list:
     return [{"text": "\n".join(parts)}]
 
 
+def _h3_system_prompt(params: dict, skill_names: list) -> list:
+    parts = [ANSWER_RULES, H3_INVESTIGATION_METHOD]
+    if params["skills"]:
+        parts.append(SKILLS_NOTE.format(names=", ".join(skill_names)))
+    if params["verify"]:
+        parts.append(VERIFY_NOTE)
+    return [{"text": "\n".join(parts)}]
+
+
+def _normalize_args(args: dict) -> str:
+    def norm(v):
+        if isinstance(v, str):
+            return v.casefold()
+        if isinstance(v, dict):
+            return {k.casefold(): norm(val) for k, val in v.items()}
+        if isinstance(v, list):
+            return [norm(x) for x in v]
+        return v
+
+    return json.dumps(norm(args or {}), sort_keys=True)
+
+
+def _notebook_text(notebook: OrderedDict) -> str:
+    if not notebook:
+        return "(empty)"
+    return "\n".join(f"{pointer}: {note}" for pointer, note in notebook.items())
+
+
+def _history_text(history: list) -> str:
+    return "\n".join(history) if history else "(empty)"
+
+
+def _h3_context_text(question_text: str, notebook: OrderedDict, history: list, forced: bool) -> str:
+    parts = [question_text, "", "Notebook:", _notebook_text(notebook), "", "Search history:",
+             _history_text(history), "", NOTEBOOK_REMINDER]
+    if forced:
+        parts += ["", H3_FORCED_FINAL_TEXT]
+    return "\n".join(parts)
+
+
+def _record_read_pointers(text: str, read_pointers: set) -> None:
+    # The coordinator joins each list item read_document returned into its own line of
+    # plain text (not a JSON array), so pointers are recovered line by line.
+    for line in text.split("\n"):
+        m = READ_POINTER_RE.match(line)
+        if m:
+            read_pointers.add(m.group(1))
+
+
+def _call_outcome(name: str, text: str) -> str:
+    if name.endswith("__search"):
+        try:
+            data = json.loads(text)
+        except (ValueError, TypeError):
+            return "ok"
+        if isinstance(data, dict) and "total_hits" in data:
+            return f"{data['total_hits']} total_hits"
+    elif name.endswith("__read_document"):
+        return f"{len(text.splitlines())} paragraphs returned"
+    return "ok"
+
+
 def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, system="holyfield"):
+    if params.get("memory") == "working":
+        return _run_working_memory(question_text, params, limits, llm, coordinator, skills_dir,
+                                    ledger, system)
+
     skill_names = sorted(p.stem for p in skills_dir.glob("*.md")) if params["skills"] else []
 
     tools = coordinator.tool_specs()
@@ -74,6 +205,7 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
     final_text = None
     forced = False
     forced_stop = False
+    outcome_reason = "answered"
 
     while True:
         if not within_limits() and not forced:
@@ -82,6 +214,7 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
 
         # Bedrock Converse rejects toolUse/toolResult blocks without toolConfig, so tools
         # stay on the request even once a limit is hit; FORCED_FINAL_TEXT asks it not to use them.
+        message_chars = len(json.dumps(messages))
         result = llm.converse("answer", messages, system=sys_prompt, tools=tools,
                                purpose=f"{system}:answer")
         llm_calls += 1
@@ -95,15 +228,23 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
         messages.append(message)
         stop_reason = result.raw.get("stopReason")
         tool_uses = [b["toolUse"] for b in message.get("content", []) if "toolUse" in b]
-        trace.append({"stopReason": stop_reason, "content": message.get("content", [])})
+        trace.append({
+            "stopReason": stop_reason, "content": message.get("content", []),
+            "iteration": llm_calls, "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens, "cumulative_input_tokens": input_tokens,
+            "message_chars": message_chars, "notebook_size": 0,
+            "tools_called": [tu["name"] for tu in tool_uses],
+        })
 
         if stop_reason != "tool_use" or not tool_uses:
             final_text = result.text
+            outcome_reason = "budget_limit" if forced else "answered"
             break
 
         if forced:
             trace.append({"forced_stop": True})
             forced_stop = True
+            outcome_reason = "forced_stop"
             break
 
         result_blocks = []
@@ -136,6 +277,164 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
         answer, citations, abstained = "INSUFFICIENT_EVIDENCE", [], True
     else:
         answer, citations, abstained = parse_answer(final_text)
+    trace.append({"stop_reason": outcome_reason})
+    return {
+        "answer": answer,
+        "citations": citations,
+        "abstained": abstained,
+        "llm_calls": llm_calls,
+        "tool_calls": tool_calls,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost_usd": cost_usd,
+        "latency_s": time.monotonic() - start,
+        "trace": trace,
+    }
+
+
+def _run_working_memory(question_text, params, limits, llm, coordinator, skills_dir, ledger, system):
+    skill_names = sorted(p.stem for p in skills_dir.glob("*.md")) if params["skills"] else []
+
+    tools = coordinator.tool_specs() + [_keep_spec(), _forget_spec()]
+    if params["skills"]:
+        tools = tools + [_load_skill_spec()]
+
+    sys_prompt = _h3_system_prompt(params, skill_names)
+    max_unproductive = params["max_unproductive_rounds"]
+
+    notebook = OrderedDict()
+    read_pointers = set()
+    history = []
+    seen_signatures = {}
+    unproductive_rounds = 0
+    call_k = 0
+
+    llm_calls = tool_calls = read_chars = 0
+    input_tokens = output_tokens = 0
+    cost_usd = 0.0
+    trace = []
+    start = time.monotonic()
+
+    def within_limits():
+        return (llm_calls < limits["max_llm_calls"] and tool_calls < limits["max_tool_calls"]
+                and read_chars < limits["max_read_chars"]
+                and (time.monotonic() - start) < limits["max_wall_s"])
+
+    prev_tool_use = None
+    prev_tool_results = None
+    forced = False
+    limit_reason = None
+    final_text = None
+    outcome_reason = None
+
+    while True:
+        stop_investigating = unproductive_rounds >= max_unproductive or not within_limits()
+        if stop_investigating and not forced:
+            limit_reason = ("unproductive_limit" if unproductive_rounds >= max_unproductive
+                             else "budget_limit")
+            if not notebook:
+                final_text = "INSUFFICIENT_EVIDENCE"
+                outcome_reason = limit_reason
+                break
+            forced = True
+
+        context_text = _h3_context_text(question_text, notebook, history, forced)
+        messages = [{"role": "user", "content": [{"text": context_text}]}]
+        if prev_tool_use is not None:
+            messages.append({"role": "assistant", "content": [{"toolUse": tu} for tu in prev_tool_use]})
+            messages.append({"role": "user", "content": prev_tool_results})
+        message_chars = len(json.dumps(messages))
+
+        result = llm.converse("answer", messages, system=sys_prompt, tools=tools,
+                               purpose=f"{system}:answer")
+        llm_calls += 1
+        input_tokens += result.input_tokens
+        output_tokens += result.output_tokens
+        cost_usd += result.cost_usd
+        ledger.log(system, "query", "answer", component="llm", trigger="per_question",
+                   wall_s=result.latency_s, cost_usd=result.cost_usd)
+
+        message = result.raw["output"]["message"]
+        stop_reason = result.raw.get("stopReason")
+        tool_uses = [b["toolUse"] for b in message.get("content", []) if "toolUse" in b]
+        trace.append({
+            "stopReason": stop_reason, "content": message.get("content", []),
+            "iteration": llm_calls, "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens, "cumulative_input_tokens": input_tokens,
+            "message_chars": message_chars, "notebook_size": len(notebook),
+            "tools_called": [tu["name"] for tu in tool_uses],
+        })
+
+        if stop_reason != "tool_use" or not tool_uses:
+            final_text = result.text
+            outcome_reason = limit_reason if forced else "answered"
+            break
+
+        if forced:
+            trace.append({"forced_stop": True})
+            final_text = "INSUFFICIENT_EVIDENCE"
+            outcome_reason = "forced_stop"
+            break
+
+        round_had_new_keep = False
+        result_blocks = []
+        for tu in tool_uses:
+            tool_use_id, name, args = tu["toolUseId"], tu["name"], tu.get("input") or {}
+            signature = (name, _normalize_args(args))
+            call_k += 1
+            k = call_k
+            if signature in seen_signatures:
+                text, is_error = f"duplicate of #{seen_signatures[signature]}", True
+                outcome = text
+            else:
+                seen_signatures[signature] = k
+                if not within_limits():
+                    text, is_error = "limit reached; not executed", True
+                    outcome = text
+                else:
+                    tool_calls += 1
+                    try:
+                        if name == "load_skill":
+                            skill_name = args.get("name")
+                            if skill_name not in skill_names:
+                                raise ValueError(f"unknown skill: {skill_name!r}")
+                            text = (skills_dir / f"{skill_name}.md").read_text()
+                            ledger.log(system, "query", "load_skill", component="skills",
+                                       trigger="per_question")
+                        elif name == "keep":
+                            pointer = args.get("pointer")
+                            if pointer not in read_pointers:
+                                raise ValueError("read the document first")
+                            if pointer not in notebook:
+                                round_had_new_keep = True
+                            notebook[pointer] = (args.get("note") or "")[:300]
+                            text = "kept"
+                            ledger.log(system, "query", "keep", component="memory",
+                                       trigger="per_question")
+                        elif name == "forget":
+                            notebook.pop(args.get("pointer"), None)
+                            text = "forgotten"
+                            ledger.log(system, "query", "forget", component="memory",
+                                       trigger="per_question")
+                        else:
+                            text = coordinator.call_tool(name, args)
+                            if name.endswith("__read_document"):
+                                _record_read_pointers(text, read_pointers)
+                        is_error = False
+                    except Exception as e:
+                        text, is_error = str(e), True
+                    outcome = f"error: {text}" if is_error else _call_outcome(name, text)
+            read_chars += len(text)
+            history.append(f"#{k} {name} {json.dumps(args, sort_keys=True)} → {outcome}")
+            trace.append({"tool": name, "args": args, "result_chars": len(text), "is_error": is_error})
+            result_blocks.append({"toolResult": {"toolUseId": tool_use_id, "content": [{"text": text}],
+                                                  "status": "error" if is_error else "success"}})
+
+        unproductive_rounds = 0 if round_had_new_keep else unproductive_rounds + 1
+        prev_tool_use, prev_tool_results = tool_uses, result_blocks
+
+    answer, citations, abstained = parse_answer(final_text)
+    trace.append({"stop_reason": outcome_reason})
     return {
         "answer": answer,
         "citations": citations,

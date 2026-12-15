@@ -46,7 +46,7 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
     params, limits = _rung_params(rung)
     work = ensure_work_corpus(cfg)
 
-    coordinator = Coordinator(cfg, work, ledger)
+    coordinator = Coordinator(cfg, work, ledger, compact=params.get("compact", False))
     coordinator.start()
     try:
         result = agent.run(question.question, params, limits, llm, coordinator, SKILLS_DIR, ledger)
