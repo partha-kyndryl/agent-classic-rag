@@ -1,0 +1,16 @@
+defaults:
+  chunk_tokens: 900
+  overlap: 0.10
+  top_k: 8
+  rrf_k: 60
+  rerank_candidates: 30
+  evidence_tokens: 24000
+  max_subqueries: 3
+
+rungs:
+  R0: {index_name: dense}
+  R1: {index_name: hybrid, bm25: true}
+  R2: {index_name: hybrid, bm25: true, rerank: true}
+  R3: {index_name: contextual, bm25: true, rerank: true, contextual: true}
+  R4: {index_name: contextual, bm25: true, rerank: true, contextual: true, parents: true}
+  R5: {index_name: contextual, bm25: true, rerank: true, contextual: true, parents: true, decompose: true}
