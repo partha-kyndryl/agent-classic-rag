@@ -40,7 +40,8 @@ def cfg(tmp_path, mini_corpus):
     (tmp_path / "entlore").mkdir()
     (tmp_path / "entlore" / "golden_packets.jsonl").write_text("\n".join([
         json.dumps({"id": "q1", "required_evidence": ["kb_doc_a"],
-                    "required_facts": [{"required_evidence": ["kb_doc_c#p0"]}]}),
+                    "required_facts": [{"required_evidence": ["kb_doc_c#p0"]}],
+                    "evidence_policy": {"supporting": {"q1:f0": ["rpt_b"], "q1:f1": ["kb_doc_a"]}}}),
         json.dumps({"id": "q2", "required_evidence": [], "required_facts": []}),
     ]) + "\n")
     return c
@@ -63,6 +64,9 @@ def test_oracle_prompt_has_every_gold_doc_labelled_and_records_system_oracle(cfg
     assert "[kb_doc_c#p0]" in q1_prompt
     assert "--- kb_doc_a (knowledge_base) ---" in q1_prompt
     assert "--- kb_doc_c (incidents) ---" in q1_prompt
+    # evidence_policy.supporting docs are included (across all its fact-id labels), deduped
+    assert "--- rpt_b (reports) ---" in q1_prompt
+    assert q1_prompt.count("--- kb_doc_a (knowledge_base) ---") == 1
     assert rows[0]["answer"] == "PostgreSQL, handled by Cy"
     assert rows[0]["citations"] == ["kb_doc_a#p1"]
 

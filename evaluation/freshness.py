@@ -106,9 +106,16 @@ def run_mutation(mutation, questions, work_root, source_root, system, system_nam
     sync_cost_usd = sum(r["cost_usd"] for r in new_rows)
 
     after = system.answer(question, rung, cfg, llm, ledger)
-    after_lower = (after.answer or "").lower()
-    fresh_ok = (str(mutation.get("expect_after", "")).lower() in after_lower
-                and str(mutation.get("expect_before", "")).lower() not in after_lower)
+    answer = after.answer
+    after_text = answer if isinstance(answer, str) else json.dumps(answer) if answer is not None else ""
+    after_lower = after_text.lower()
+    expect_after = mutation.get("expect_after")
+    expect_before = mutation.get("expect_before")
+    fresh_ok = True
+    if expect_after:
+        fresh_ok = fresh_ok and str(expect_after).lower() in after_lower
+    if expect_before:
+        fresh_ok = fresh_ok and str(expect_before).lower() not in after_lower
 
     restore = restore_change(work_root, source_root, mutation)
     system.sync([restore], cfg, rung, ledger)

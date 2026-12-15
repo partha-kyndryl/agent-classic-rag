@@ -13,6 +13,9 @@ def _evidence_doc_ids(packet: dict) -> list:
     evidence = list(packet.get("required_evidence") or [])
     for fact in packet.get("required_facts") or []:
         evidence += fact.get("required_evidence") or []
+    supporting = (packet.get("evidence_policy") or {}).get("supporting") or {}
+    for refs in supporting.values():
+        evidence += refs or []
     seen = []
     for e in evidence:
         doc_id = e.split("#")[0]

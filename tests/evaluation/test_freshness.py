@@ -122,3 +122,54 @@ def test_modify_fails_clearly_when_old_is_not_unique(cfg, mini_corpus, tmp_path)
         freshness.apply_change(work_root, {"id": "bad2", "kind": "modify",
                                             "path": "knowledge_base/kb_doc_a.md",
                                             "old": "dup", "new": "x"})
+
+
+def test_fresh_ok_true_when_expect_before_absent(cfg, mini_corpus, tmp_path, monkeypatch):
+    """A mutation with no expect_before (e.g. an add, where nothing was there before)
+    must not be penalized for the empty string being a substring of every answer."""
+    monkeypatch.setattr(freshness, "load_config", lambda: cfg)
+    module_name = _register_fake_system("fake_fresh_no_expect_before")
+    mutations = [
+        {"id": "m2", "kind": "add", "question_id": "q2", "path": "reports/rpt_c.md",
+         "content": "---\nauthors: Dee\n---\n\nWeek 4 done.", "expect_after": "Week 4 done"},
+    ]
+    mutations_path = tmp_path / "mutations.yaml"
+    mutations_path.write_text(yaml.safe_dump(mutations))
+    out_path = tmp_path / "out.jsonl"
+
+    freshness.main(["--system-module", module_name, "--rung", "F0", "--mutations",
+                     str(mutations_path), "--out", str(out_path)])
+
+    rows = [json.loads(line) for line in out_path.read_text().splitlines()]
+    assert rows[0]["fresh_ok"] is True
+
+
+def test_fresh_ok_handles_list_answer(cfg, mini_corpus, tmp_path, monkeypatch):
+    """A set-answer system may return a list for AnswerRecord.answer; fresh_ok must
+    compare against its JSON form instead of crashing on .lower()."""
+    monkeypatch.setattr(freshness, "load_config", lambda: cfg)
+    module_name = _register_fake_system("fake_fresh_list_answer")
+    mod = sys.modules[module_name]
+
+    def answer(question, rung, cfg, llm, ledger):
+        return AnswerRecord(question_id=question.id, system="tyson", rung=rung, split=question.split,
+                             answer=["MySQL", "Ann"], citations=[], abstained=False, llm_calls=0,
+                             tool_calls=0, input_tokens=0, output_tokens=0, cost_usd=0.0, latency_s=0.0,
+                             model=cfg["models"]["answer"])
+
+    mod.answer = answer
+    mutations = [
+        {"id": "m1", "kind": "modify", "question_id": "q1", "path": "knowledge_base/kb_doc_a.md",
+         "old": "Uses PostgreSQL.", "new": "Uses MySQL.", "expect_before": "PostgreSQL",
+         "expect_after": "MySQL"},
+    ]
+    mutations_path = tmp_path / "mutations.yaml"
+    mutations_path.write_text(yaml.safe_dump(mutations))
+    out_path = tmp_path / "out.jsonl"
+
+    freshness.main(["--system-module", module_name, "--rung", "F0", "--mutations",
+                     str(mutations_path), "--out", str(out_path)])
+
+    rows = [json.loads(line) for line in out_path.read_text().splitlines()]
+    assert rows[0]["fresh_ok"] is True
+    assert rows[0]["after"]["answer"] == ["MySQL", "Ann"]
