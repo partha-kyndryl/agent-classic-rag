@@ -1,6 +1,7 @@
 import json
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from hashlib import sha256
@@ -34,11 +35,12 @@ class Rung:
     contextual: bool = False
     parents: bool = False
     decompose: bool = False
+    workers: int = 8
 
 
 def rung_config(rung):
     settings = yaml.safe_load(Path(__file__).with_name("rungs.yaml").read_text())
-    return Rung(**settings["defaults"], **settings["rungs"][rung])
+    return Rung(**(settings["defaults"] | settings["rungs"][rung]))
 
 
 def digest(text):
@@ -69,16 +71,28 @@ def atomic_file(path):
         temporary.unlink(missing_ok=True)
 
 
-def embed(llm, cfg, texts, purpose, operation):
-    """Collect the exact usage rows written by common.LLM.embed for this batch."""
+def embed(llm, cfg, texts, purpose, operation, workers=1):
+    """Embed in input order and collect the exact usage rows for these batches."""
     if not texts:
         return [], 0
+    size = len(texts)
+    count = min(workers, size)
+    batches = [texts[i * size // count:(i + 1) * size // count] for i in range(count)]
+    tags = [f"tyson:{purpose}:{uuid4().hex}" for _ in batches]
+    batch_tags = set(tags)
     path = ROOT / cfg["budget"]["spend_log"]
     offset = path.stat().st_size if path.exists() else 0
-    tag = f"tyson:{purpose}:{uuid4().hex}"
     tokens = 0
+
+    def embed_batch(batch, tag):
+        return llm.embed(batch, purpose=tag)
+
     try:
-        vectors = llm.embed(texts, purpose=tag)
+        if count == 1:
+            vectors = embed_batch(batches[0], tags[0])
+        else:
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                vectors = [vector for batch in pool.map(embed_batch, batches, tags) for vector in batch]
     finally:
         if path.exists():
             with path.open("rb") as log:
@@ -86,7 +100,7 @@ def embed(llm, cfg, texts, purpose, operation):
                 for line in log:
                     if line.endswith(b"\n"):
                         row = json.loads(line)
-                        if row["purpose"] == tag:
+                        if row["purpose"] in batch_tags:
                             tokens += row["tokens"]
                             operation.cost_usd += row["cost"]
     return vectors, tokens

@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 import numpy as np
 
@@ -9,7 +11,25 @@ from classic_rag.index import (
     normalize, read_manifest, rung_config, snapshot_path,
 )
 from common.corpus import Corpus, ensure_work_corpus
-from common.llm import LLM
+from common.llm import LLM as BaseLLM
+
+
+class LLM(BaseLLM):
+    """Share a Bedrock client and serialize spend-log appends during indexing."""
+
+    _client_lock = Lock()
+    _spend_lock = Lock()
+
+    @property
+    def client(self):
+        if self._client is None:
+            with self._client_lock:
+                return super().client
+        return self._client
+
+    def _record_spend(self, model, purpose, tokens, cost):
+        with self._spend_lock:
+            super()._record_spend(model, purpose, tokens, cost)
 
 
 def _read_document(corpus, doc):
@@ -33,15 +53,24 @@ def _chunk_documents(documents, settings):
     return chunks
 
 
-def _contextualize(chunks, documents, llm, model, path, operation):
+def _contextualize(chunks, documents, llm, model, path, operation, workers=1):
+    pending = {}
     for chunk in chunks.values():
-        entry, document = documents[chunk.doc_id]
+        entry, _ = documents[chunk.doc_id]
         key = digest(f"{model}\0{chunk.doc_id}\0{entry['sha256']}\0"
                      f"{chunk.p_start}\0{chunk.p_end}\0{chunk.text}")
         cache = path.parent / "contexts" / f"{key}.txt"
         if cache.exists():
             chunk.context = cache.read_text()
-            continue
+        else:
+            pending.setdefault(cache, []).append(chunk)
+
+    cost_lock = Lock()
+
+    def contextualize(item):
+        cache, matching_chunks = item
+        chunk = matching_chunks[0]
+        _, document = documents[chunk.doc_id]
         prompt = (
             "Write one or two sentences that situate the excerpt in the document for search. "
             "Use only the document and return only the context.\n\n"
@@ -49,10 +78,17 @@ def _contextualize(chunks, documents, llm, model, path, operation):
         )
         result = llm.converse("rerank", [{"role": "user", "content": [{"text": prompt}]}],
                               purpose="contextualize_chunks", max_tokens=128)
-        operation.cost_usd += result.cost_usd
-        chunk.context = result.text.strip()
+        with cost_lock:
+            operation.cost_usd += result.cost_usd
+        context = result.text.strip()
         with atomic_file(cache) as temporary:
-            temporary.write_text(chunk.context)
+            temporary.write_text(context)
+        for chunk in matching_chunks:
+            chunk.context = context
+
+    if pending:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(contextualize, pending.items()))
 
 
 def _update(index, documents, removed_docs, cfg, settings, path, ledger, phase):
@@ -79,10 +115,11 @@ def _update(index, documents, removed_docs, cfg, settings, path, ledger, phase):
     llm = LLM(cfg)
     if settings.contextual:
         with op("contextualize_chunks", "context cache", (str(path.parent / "contexts"),)) as step:
-            _contextualize(chunks, documents, llm, cfg["models"]["rerank"], path, step)
+            _contextualize(chunks, documents, llm, cfg["models"]["rerank"], path, step, settings.workers)
     embed_operation = "embed_corpus" if building else "embed_changes"
     with op(embed_operation, "embed") as step:
-        vectors, _ = embed(llm, cfg, [c.search_text for c in chunks.values()], embed_operation, step)
+        texts = [c.search_text for c in chunks.values()]
+        vectors, _ = embed(llm, cfg, texts, embed_operation, step, settings.workers)
 
     with op("build_faiss" if building else "add_faiss", "faiss"):
         if vectors:
