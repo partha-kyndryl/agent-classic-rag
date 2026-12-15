@@ -1,0 +1,20 @@
+[project]
+name = "agent-v-classic-rag"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3",
+    "pyyaml",
+    "numpy",
+    "faiss-cpu",
+    "rank-bm25",
+    "mcp",
+    "pytest",
+]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["common*", "evaluation*"]
