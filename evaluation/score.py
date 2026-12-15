@@ -13,7 +13,7 @@ from pathlib import Path
 from statistics import mean, median, quantiles
 
 from common.config import ROOT, load_config
-from common.corpus import Corpus, ensure_work_corpus, paragraphs
+from common.corpus import Corpus, paragraphs
 from common.llm import LLM
 from common.questions import load_questions
 from common.records import AnswerRecord, read_jsonl
@@ -37,6 +37,7 @@ class Score:
     correct: int
     partial: float
     abstained: int
+    errored: int
     abstained_wrongly: int
     confident_wrong: int
     evidence_recall_doc: float
@@ -166,7 +167,10 @@ def score_record(record: AnswerRecord, packet: dict, *, tier: str, bucket: str,
                  paragraph_count: Callable[[str], int], judge: JudgeFact) -> Score:
     unanswerable = packet["answer_status"] == "unanswerable"
     judged = False
-    if unanswerable or record.abstained:
+    if record.error:
+        correct = False
+        credit = 0.0
+    elif unanswerable or record.abstained:
         correct = unanswerable and record.abstained
         credit = float(correct)
     elif packet["scoring_mode"] == "set_coverage":
@@ -196,8 +200,9 @@ def score_record(record: AnswerRecord, packet: dict, *, tier: str, bucket: str,
         system=record.system, rung=record.rung, split=record.split,
         question_id=record.question_id, tier=tier, bucket=bucket,
         correct=int(correct), partial=credit, abstained=int(record.abstained),
+        errored=int(bool(record.error)),
         abstained_wrongly=int(record.abstained and not unanswerable),
-        confident_wrong=int(not correct and not record.abstained),
+        confident_wrong=int(not correct and not record.abstained and not record.error),
         evidence_recall_doc=doc_recall, evidence_recall_para=para_recall,
         citation_valid=valid, citation_gold_overlap=overlap,
         llm_calls=record.llm_calls, tool_calls=record.tool_calls,
@@ -212,18 +217,19 @@ def load_packets(path: Path) -> dict[str, dict]:
         return {packet["id"]: packet for packet in packets}
 
 
-def score_results(records: Iterable[AnswerRecord], cfg: dict, judge: JudgeFact) -> list[Score]:
+def score_results(records: Iterable[AnswerRecord], cfg: dict, judge: JudgeFact,
+                  *, corpus_root: Path | None = None) -> list[Score]:
     paths = cfg["paths"]
     packets = load_packets(ROOT / paths["entlore"] / "golden_packets.jsonl")
     metadata = {q.id: (q.tier, q.bucket) for q in load_questions(cfg)}
-    work = Corpus(ensure_work_corpus(cfg))
     source = Corpus(ROOT / paths["source_corpus"])
-    doc_ids = {doc.id for doc in work.docs}
+    corpus = Corpus(corpus_root or ROOT / paths["source_corpus"])
+    doc_ids = {doc.id for doc in corpus.docs}
     paragraph_counts = {}
 
     def paragraph_count(doc_id: str) -> int:
         if doc_id not in paragraph_counts:
-            paragraph_counts[doc_id] = len(paragraphs(work.read(doc_id))) if doc_id in doc_ids else 0
+            paragraph_counts[doc_id] = len(paragraphs(corpus.read(doc_id))) if doc_id in doc_ids else 0
         return paragraph_counts[doc_id]
 
     unique = {}
@@ -267,7 +273,7 @@ def _summary_table(scores: Iterable[Score], dimension: str | None = None) -> lis
     if dimension:
         columns.append(dimension.capitalize())
     columns.extend([
-        "n", "Correct", "Correct %", "Mean partial", "Abstained", "Abstained wrongly",
+        "n", "Correct", "Correct %", "Mean partial", "Abstained", "Errored", "Abstained wrongly",
         "Confident wrong", "Mean evidence recall (doc)", "Mean evidence recall (para)",
         "Mean citation validity", "Mean citation gold overlap (lower bound)", "Total cost (USD)",
         "Cost per correct answer (USD)", "Median latency (s)", "P90 latency (s)",
@@ -283,6 +289,7 @@ def _summary_table(scores: Iterable[Score], dimension: str | None = None) -> lis
             *key, str(n), str(correct), f"{correct / n:.1%}",
             f"{mean(score.partial for score in group):.3f}",
             str(sum(score.abstained for score in group)),
+            str(sum(score.errored for score in group)),
             str(sum(score.abstained_wrongly for score in group)),
             str(sum(score.confident_wrong for score in group)),
             f"{mean(score.evidence_recall_doc for score in group):.3f}",
