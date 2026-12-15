@@ -1,0 +1,8 @@
+tmp/
+data/entlore/
+.venv/
+__pycache__/
+*.pyc
+indexes/
+runs/
+.DS_Store
