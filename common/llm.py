@@ -71,17 +71,35 @@ class LLM:
         with open(path, "a") as f:
             f.write(json.dumps(row) + "\n")
 
+    def _check_budget(self, in_chars, max_tokens, price):
+        projected = (self.spent_usd() + (in_chars / 4) * price["input"] / 1e6
+                     + max_tokens * price["output"] / 1e6)
+        if projected > self.cfg["budget"]["hard_stop_usd"]:
+            raise BudgetExceeded(f"projected spend {projected} exceeds hard stop "
+                                  f"{self.cfg['budget']['hard_stop_usd']}")
+
+    def _call_with_retry(self, fn):
+        max_retries = self.cfg["inference"]["max_retries"]
+        sleep_s = self.retry_sleep_s
+        attempt = 0
+        while True:
+            try:
+                return fn()
+            except Exception as e:
+                if attempt >= max_retries or not _is_retryable(e):
+                    raise
+                if sleep_s:
+                    time.sleep(sleep_s)
+                sleep_s *= 2
+                attempt += 1
+
     def converse(self, model, messages, system=None, tools=None, max_tokens=None, purpose=None):
         resolved = self._resolve(model)
         price = self.cfg["pricing_per_mtok"][resolved]
         max_tok = max_tokens or self.cfg["inference"]["max_output_tokens"]
 
         in_chars = len(json.dumps({"messages": messages, "system": system, "tools": tools}))
-        projected = (self.spent_usd() + (in_chars / 4) * price["input"] / 1e6
-                     + max_tok * price["output"] / 1e6)
-        if projected > self.cfg["budget"]["hard_stop_usd"]:
-            raise BudgetExceeded(f"projected spend {projected} exceeds hard stop "
-                                  f"{self.cfg['budget']['hard_stop_usd']}")
+        self._check_budget(in_chars, max_tok, price)
 
         kwargs = {
             "modelId": resolved,
@@ -96,21 +114,8 @@ class LLM:
         if tools is not None:
             kwargs["toolConfig"] = {"tools": tools}
 
-        max_retries = self.cfg["inference"]["max_retries"]
-        sleep_s = self.retry_sleep_s
-        attempt = 0
         start = time.monotonic()
-        while True:
-            try:
-                raw = self.client.converse(**kwargs)
-                break
-            except Exception as e:
-                if attempt >= max_retries or not _is_retryable(e):
-                    raise
-                if sleep_s:
-                    time.sleep(sleep_s)
-                sleep_s *= 2
-                attempt += 1
+        raw = self._call_with_retry(lambda: self.client.converse(**kwargs))
         latency_s = time.monotonic() - start
 
         message = raw["output"]["message"]
@@ -130,7 +135,10 @@ class LLM:
         price = self.cfg["pricing_per_mtok"][model]
         vectors = []
         for text in texts:
-            raw = self.client.invoke_model(modelId=model, body=json.dumps({"inputText": text}))
+            self._check_budget(len(json.dumps(text)), 0, price)
+            raw = self._call_with_retry(
+                lambda t=text: self.client.invoke_model(modelId=model, body=json.dumps({"inputText": t}))
+            )
             payload = json.loads(raw["body"].read())
             vectors.append(payload["embedding"])
             tokens = payload["inputTextTokenCount"]

@@ -39,15 +39,7 @@ writes the result to `data/selected_questions.json`. Only `id`, `question`, `tie
 
 Buckets:
 
-- `cross` — gold evidence spans more than one custodian (all such questions are kept).
+- `cross` — gold evidence spans more than one custodian (all such questions are kept; 44 on the
+  current dataset: 40 answerable + 4 unanswerable).
 - `l2_single` / `l1` / `l3_single` — answerable, single-custodian, by tier.
 - `unanswerable_single` — verified-unanswerable, single-custodian.
-
-**Known discrepancy:** on the currently downloaded dataset, the `cross` bucket (gold evidence
-spanning >1 custodian, per `required_facts[].required_evidence` in `golden_packets.jsonl`) has
-44 questions, not the 48 noted in `config/experiment.yaml`'s comment and asserted in
-`tests/contract/test_questions.py::test_selection_is_deterministic_and_matches_bucket_sizes`.
-This was checked thoroughly (manifest vs. folder genre, duplicate doc ids across custodians,
-`evidence_policy.supporting/forbidden/invalid`, `_provenance`, `question_slots`) and 44 is what
-the literal selection rule in `tmp/tasks/T0-claude.md` produces against this exact corpus
-snapshot. Flagging for the lead rather than changing the rule or the test.
