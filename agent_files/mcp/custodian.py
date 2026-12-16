@@ -78,6 +78,8 @@ def search(root: Path, pattern: str, max_results: int = 20, context_lines: int =
         regex = re.compile(pattern, re.IGNORECASE)
     except re.error as e:
         raise ValueError(f"bad pattern: {e}")
+    if compact:
+        max_results = min(max_results, 10)
 
     matched_files = []
     seen = set()
@@ -198,9 +200,10 @@ def build_server(custodian: str, root: Path, compact: bool = False) -> MCPServer
         Returns up to max_results matches as {doc_id, paragraph, snippet}, where paragraph
         is the 0-based paragraph index and snippet includes context_lines lines of context
         around the matched line. In compact mode, returns {total_hits, hits: [...]} instead,
-        with snippet capped to 160 chars centred on the match (context_lines is ignored); if
-        total_hits exceeds the hits returned, a "hint": "narrow the pattern" field is added
-        instead of paging - narrow the pattern rather than raising max_results.
+        with snippet capped to 160 chars centred on the match (context_lines is ignored) and
+        max_results capped at 10 regardless of the requested value; if total_hits exceeds the
+        hits returned, a "hint": "narrow the pattern" field is added instead of paging - narrow
+        the pattern rather than raising max_results.
         Snippets are for discovery only, not evidence - read the document to confirm a match.
         """
         try:

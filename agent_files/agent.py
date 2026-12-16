@@ -29,7 +29,8 @@ H3_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't 
 2. Use search() only to find candidate documents and paragraphs - snippets are never
    evidence, only pointers to documents worth opening. Prefer specific identifiers (names,
    ids, dates, component names) over broad terms; a narrow pattern finds the right
-   paragraph faster than paging through a broad one.
+   paragraph faster than paging through a broad one. Search history lists the hits of
+   earlier searches; open them with read_document rather than repeating a search.
 3. Open promising documents with read_document() and inspect the paragraphs around each
    match.
 4. Follow references you find (wikilinks, names, incident ids, other custodians) when the
@@ -62,6 +63,7 @@ NOTEBOOK_REMINDER = ("Reminder: only paragraphs you keep() survive to the next t
 READ_POINTER_RE = re.compile(r"^\[([A-Za-z0-9_.\-]+#p\d+)\] ?(.*)$")
 MORE_MARKER_RE = re.compile(r"^\[more: ")
 EVIDENCE_CAP_CHARS = 600
+ORIENTATION_TOOLS = {"list_custodians", "load_skill", "forget"}
 
 
 def _load_skill_spec() -> dict:
@@ -192,7 +194,8 @@ def _call_outcome(name: str, text: str) -> str:
         except (ValueError, TypeError):
             return "ok"
         if isinstance(data, dict) and "total_hits" in data:
-            return f"{data['total_hits']} total_hits"
+            pointers = ", ".join(f"{h['doc_id']}#p{h['paragraph']}" for h in data.get("hits", []))
+            return f"{data['total_hits']} total_hits; hits: {pointers}"
     elif name.endswith("__read_document"):
         return f"{len(text.splitlines())} paragraphs returned"
     return "ok"
@@ -410,7 +413,9 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
             call_k += 1
             k = call_k
             if signature in seen_signatures:
-                text, is_error = f"duplicate of #{seen_signatures[signature]}", True
+                text = (f"duplicate of #{seen_signatures[signature]}: its hits are in the "
+                        "search history; open one with read_document")
+                is_error = True
                 outcome = text
             else:
                 seen_signatures[signature] = k
@@ -460,7 +465,11 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
             result_blocks.append({"toolResult": {"toolUseId": tool_use_id, "content": [{"text": text}],
                                                   "status": "error" if is_error else "success"}})
 
-        unproductive_rounds = 0 if round_had_new_keep else unproductive_rounds + 1
+        round_tool_names = {tu["name"] for tu in tool_uses}
+        if round_had_new_keep:
+            unproductive_rounds = 0
+        elif not round_tool_names <= ORIENTATION_TOOLS:
+            unproductive_rounds += 1
         prev_tool_use, prev_tool_results = tool_uses, result_blocks
 
     answer, citations, abstained = parse_answer(final_text)
