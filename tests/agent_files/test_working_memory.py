@@ -1,3 +1,4 @@
+import re
 import json
 
 from common.ledger import Ledger
@@ -261,3 +262,17 @@ def test_trace_keeps_full_tool_result_and_exact_messages_sent(cfg):
     model_iters = _model_iterations(result["trace"])
     assert model_iters[1]["messages"] == fake.calls[1]["messages"]
 
+
+
+def test_replayed_tool_name_is_made_valid_for_bedrock(cfg):
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__search<|channel|>commentary", {"pattern": "x"}, tool_use_id="t1"),
+        resp_text("INSUFFICIENT_EVIDENCE"),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    agent.run("q", params, limits, llm, FakeCoordinator(), SKILLS_DIR, Ledger(cfg))
+
+    replayed = fake.calls[1]["messages"][1]["content"][0]["toolUse"]["name"]
+    assert re.fullmatch(r"[a-zA-Z0-9_-]+", replayed)
