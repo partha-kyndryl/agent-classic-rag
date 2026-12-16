@@ -65,6 +65,9 @@ def test_run_cli_drives_a_system_module(tmp_path):
     assert r.returncode == 0, r.stderr
     rows = list(read_jsonl(out))
     assert len(rows) == 2 and rows[0].rung == "D0"
+    progress = [line for line in r.stderr.splitlines() if line.startswith("[run] ")]
+    assert [line.split()[1] for line in progress] == ["1/2", "2/2"]
+    assert rows[0].question_id in progress[0] and "$" in progress[0]
 
 
 def test_parser_handles_bare_abstention_non_objects_and_bad_citations():

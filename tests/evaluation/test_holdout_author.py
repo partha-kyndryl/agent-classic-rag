@@ -77,8 +77,15 @@ def test_run_loads_arbitrary_custom_split_from_override(tmp_path, monkeypatch):
     custom.write_text(json.dumps([{"id": "custom-1", "question": "Q", "tier": "l3",
                                    "bucket": "cross", "split": "author"}]))
     captured = []
-    system = SimpleNamespace(build=lambda *_: None,
-                             answer=lambda q, rung, *_: captured.append((q.id, q.split)) or None)
+    from common.records import AnswerRecord
+
+    def answer(q, rung, *_):
+        captured.append((q.id, q.split))
+        return AnswerRecord(question_id=q.id, system="x", rung=rung, split=q.split, answer="a",
+                            citations=[], abstained=False, llm_calls=0, tool_calls=0,
+                            input_tokens=0, output_tokens=0, cost_usd=0.0, latency_s=0.0,
+                            model="m")
+    system = SimpleNamespace(build=lambda *_: None, answer=answer)
     monkeypatch.setattr(run, "load_config", lambda: cfg)
     monkeypatch.setattr(run, "Ledger", lambda *_: object())
     monkeypatch.setattr(run, "LLM", lambda *_: object())
