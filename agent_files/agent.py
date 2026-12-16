@@ -44,6 +44,30 @@ H3_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't 
 8. Abstain (reply exactly INSUFFICIENT_EVIDENCE) when the notebook is not sufficient.
 """
 
+H4_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't just grep them):
+1. Call list_custodians() and identify which custodian(s) could hold relevant evidence.
+2. Use search() only to find candidate documents and paragraphs - snippets are never
+   evidence, only pointers to documents worth opening. Prefer specific identifiers (names,
+   ids, dates, component names) over broad terms; a narrow pattern finds the right
+   paragraph faster than paging through a broad one. Search history lists the hits of
+   earlier searches; open them with read_document rather than repeating a search.
+3. Open promising documents with read_document() and inspect the paragraphs around each
+   match.
+4. Follow references you find (wikilinks, names, incident ids, other custodians) when the
+   question needs them.
+5. A reader keeps relevant paragraphs of each document you read; you may also keep(...) or
+   forget(...) yourself.
+6. Stop investigating and answer as soon as the notebook supports a complete answer; don't
+   keep searching once it does.
+7. Answer only from the notebook, citing its pointers.
+8. Abstain (reply exactly INSUFFICIENT_EVIDENCE) when the notebook is not sufficient.
+"""
+
+READER_INSTRUCTIONS = ('Decide which paragraphs from the read result directly bear on the question. '
+                        'Reply with JSON only: {"keep": [{"pointer": "doc_id#pN", "note": "<why, '
+                        '<=300 chars>"}], "leads": ["<reference to follow>"]}. Keep only paragraphs '
+                        'that directly bear on the question; use an empty list if none.')
+
 SKILLS_NOTE = ("You also have a load_skill(name) tool. Available skills: {names}. Load the skill "
                "for a custodian before investigating it for the first time in this conversation.")
 
@@ -123,7 +147,8 @@ def system_prompt(params: dict, skill_names: list) -> list:
 
 
 def _h3_system_prompt(params: dict, skill_names: list) -> list:
-    parts = [ANSWER_RULES, H3_INVESTIGATION_METHOD]
+    method = H4_INVESTIGATION_METHOD if params.get("reader") else H3_INVESTIGATION_METHOD
+    parts = [ANSWER_RULES, method]
     if params["skills"]:
         parts.append(SKILLS_NOTE.format(names=", ".join(skill_names)))
     if params["verify"]:
@@ -185,6 +210,61 @@ def _record_read_paragraphs(text: str, read_paragraphs: dict) -> None:
         elif pointer is not None:
             buf.append(line)
     flush()
+
+
+def _parse_reader_output(raw: str):
+    # gpt-oss often writes reasoning before the JSON: take the last object with a "keep" key.
+    decoder, data = json.JSONDecoder(), None
+    for i, ch in enumerate(raw or ""):
+        if ch != "{":
+            continue
+        try:
+            obj, _ = decoder.raw_decode(raw, i)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and "keep" in obj:
+            data = obj
+    if data is None:
+        return [], []
+    keep, leads = data.get("keep") or [], data.get("leads") or []
+    if not isinstance(keep, list) or not isinstance(leads, list):
+        return [], []
+    return keep, leads
+
+
+def _run_reader(question_text, notebook, read_text, llm, ledger, system, trace):
+    local_paragraphs = {}
+    _record_read_paragraphs(read_text, local_paragraphs)
+    prompt = f"{question_text}\n\nNotebook:\n{_notebook_text(notebook)}\n\nRead result:\n{read_text}"
+    messages = [{"role": "user", "content": [{"text": prompt}]}]
+    result = llm.converse("rerank", messages, system=[{"text": READER_INSTRUCTIONS}],
+                           purpose="holyfield:reader")
+    ledger.log(system, "query", "reader", component="reader", trigger="per_question",
+               wall_s=result.latency_s, cost_usd=result.cost_usd)
+
+    keep_items, leads = _parse_reader_output(result.text)
+    kept = []
+    for item in keep_items:
+        if not isinstance(item, dict):
+            continue
+        pointer = item.get("pointer")
+        if pointer not in local_paragraphs:
+            continue
+        is_new = pointer not in notebook
+        notebook[pointer] = {
+            "note": (item.get("note") or "")[:300],
+            "evidence": local_paragraphs[pointer][:EVIDENCE_CAP_CHARS],
+        }
+        kept.append((pointer, is_new))
+
+    trace.append({"reader": True, "input_tokens": result.input_tokens,
+                  "output_tokens": result.output_tokens, "kept": [p for p, _ in kept],
+                  "leads": leads, "raw_output": result.text})
+
+    kept_line = ", ".join(p for p, _ in kept) if kept else "none"
+    leads_line = ", ".join(leads) if leads else "none"
+    reader_line = f"reader kept: {kept_line} | leads: {leads_line}"
+    return reader_line, any(is_new for _, is_new in kept), result
 
 
 def _call_outcome(name: str, text: str) -> str:
@@ -458,6 +538,15 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
                     except Exception as e:
                         text, is_error = str(e), True
                     outcome = f"error: {text}" if is_error else _call_outcome(name, text)
+                    if not is_error and name.endswith("__read_document") and params.get("reader"):
+                        reader_line, reader_kept_new, reader_result = _run_reader(
+                            question_text, notebook, text, llm, ledger, system, trace)
+                        input_tokens += reader_result.input_tokens
+                        output_tokens += reader_result.output_tokens
+                        cost_usd += reader_result.cost_usd
+                        if reader_kept_new:
+                            round_had_new_keep = True
+                        text = f"{text}\n{reader_line}"
             read_chars += len(text)
             history.append(f"#{k} {name} {json.dumps(args, sort_keys=True)} → {outcome}")
             trace.append({"tool": name, "args": args, "result_chars": len(text),
