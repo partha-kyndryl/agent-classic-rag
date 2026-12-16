@@ -71,8 +71,31 @@ def _centred_snippet(text: str, regex, limit: int = 160) -> str:
     return text[lo:hi]
 
 
+def _load_catalog(path):
+    if path is None:
+        return {}
+    entries = {}
+    for line in Path(path).read_text().splitlines():
+        if line.strip():
+            entry = json.loads(line)
+            entries[entry["doc_id"]] = entry
+    return entries
+
+
+def _catalog_annotation(entry):
+    if not entry:
+        return ""
+    fields = []
+    for key, value in entry.get("fields", {}).items():
+        value = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        if len(value) <= 80:
+            fields.append(f"{key}: {value}")
+    suffix = f" [{'; '.join(fields)}]" if fields else ""
+    return f" — {entry['description']}{suffix}"
+
+
 def search(root: Path, pattern: str, max_results: int = 20, context_lines: int = 1,
-           compact: bool = False) -> list | dict:
+           compact: bool = False, catalog_path=None) -> list | dict:
     root = Path(root).resolve()
     try:
         regex = re.compile(pattern, re.IGNORECASE)
@@ -81,6 +104,7 @@ def search(root: Path, pattern: str, max_results: int = 20, context_lines: int =
     if compact:
         max_results = min(max_results, 10)
 
+    catalog_entries = _load_catalog(catalog_path)
     matched_files = []
     seen = set()
     rg = subprocess.run(
@@ -103,11 +127,26 @@ def search(root: Path, pattern: str, max_results: int = 20, context_lines: int =
             seen.add(p)
             matched_files.append(p)
 
+    catalog_matches = {Path(root) / f"{doc_id}.md" for doc_id, entry in catalog_entries.items()
+                       if regex.search(entry.get("description", "")) or any(
+                           regex.search(", ".join(map(str, value)) if isinstance(value, list)
+                                        else str(value))
+                           for value in entry.get("fields", {}).values())}
+    for path in sorted(catalog_matches):
+        if path not in seen:
+            seen.add(path)
+            matched_files.append(path)
+    if catalog_path is not None:
+        matched_files.sort(key=lambda p: (p not in catalog_matches, str(p)))
     results = []
     total_hits = 0
+    annotated_docs = set()
     for path in matched_files:
         doc_id = path.stem
         # Same paragraphs() used by read_document, so paragraph indices can never diverge.
+        doc_catalog = catalog_entries.get(doc_id)
+        catalog_match = path in catalog_matches
+        emitted = False
         for idx, para in enumerate(paragraphs(path.read_text(errors="replace"))):
             if not regex.search(para):
                 continue
@@ -122,7 +161,16 @@ def search(root: Path, pattern: str, max_results: int = 20, context_lines: int =
                 lo = max(0, match_line - context_lines)
                 hi = min(len(lines), match_line + context_lines + 1)
                 snippet = "\n".join(lines[lo:hi])
+            if doc_catalog and doc_id not in annotated_docs:
+                snippet += _catalog_annotation(doc_catalog)
+                annotated_docs.add(doc_id)
             results.append({"doc_id": doc_id, "paragraph": idx, "snippet": snippet})
+            emitted = True
+        if catalog_match and not emitted:
+            total_hits += 1
+            if len(results) < max_results:
+                results.append({"doc_id": doc_id, "paragraph": 0,
+                                "snippet": _catalog_annotation(doc_catalog).lstrip(" —")})
 
     if compact:
         response = {"total_hits": total_hits, "hits": results}
@@ -151,7 +199,7 @@ def read_document(root: Path, doc_id: str, start_paragraph: int = 0, end_paragra
     return capped
 
 
-def get_metadata(root: Path, doc_id: str) -> dict:
+def get_metadata(root: Path, doc_id: str, catalog_path=None) -> dict:
     path = resolve_doc_path(root, doc_id)
     data = path.read_bytes()
     text = data.decode("utf-8", errors="replace")
@@ -164,7 +212,7 @@ def get_metadata(root: Path, doc_id: str) -> dict:
             frontmatter = {}
     heading = HEADING_RE.search(text)
     stat = path.stat()
-    return {
+    metadata = {
         "doc_id": doc_id,
         "size": stat.st_size,
         "mtime": stat.st_mtime,
@@ -172,9 +220,13 @@ def get_metadata(root: Path, doc_id: str) -> dict:
         "frontmatter": frontmatter,
         "first_heading": heading.group(1).strip() if heading else None,
     }
+    catalog_entry = _load_catalog(catalog_path).get(doc_id)
+    if catalog_entry is not None:
+        metadata["catalog"] = catalog_entry
+    return metadata
 
 
-def build_server(custodian: str, root: Path, compact: bool = False) -> MCPServer:
+def build_server(custodian: str, root: Path, compact: bool = False, catalog_path=None) -> MCPServer:
     root = Path(root)
     server = MCPServer(custodian)
 
@@ -207,7 +259,8 @@ def build_server(custodian: str, root: Path, compact: bool = False) -> MCPServer
         Snippets are for discovery only, not evidence - read the document to confirm a match.
         """
         try:
-            return search(root, pattern, max_results, context_lines, compact=compact)
+            return search(root, pattern, max_results, context_lines, compact=compact,
+                          catalog_path=catalog_path)
         except ValueError as e:
             raise ToolError(str(e))
 
@@ -229,7 +282,7 @@ def build_server(custodian: str, root: Path, compact: bool = False) -> MCPServer
     def tool_get_metadata(doc_id: str) -> dict:
         """Return a document's doc_id, size, mtime, sha256, YAML frontmatter, and first heading."""
         try:
-            return get_metadata(root, doc_id)
+            return get_metadata(root, doc_id, catalog_path=catalog_path)
         except ValueError as e:
             raise ToolError(str(e))
 
@@ -238,8 +291,13 @@ def build_server(custodian: str, root: Path, compact: bool = False) -> MCPServer
 
 def main(custodian: str, argv: list) -> None:
     compact = "--compact" in argv
+    catalog_path = None
+    if "--catalog" in argv:
+        i = argv.index("--catalog")
+        catalog_path = argv[i + 1]
+        del argv[i:i + 2]
     root = next(a for a in argv if a != "--compact")
-    build_server(custodian, Path(root), compact=compact).run(transport="stdio")
+    build_server(custodian, Path(root), compact=compact, catalog_path=catalog_path).run(transport="stdio")
 
 
 if __name__ == "__main__":
