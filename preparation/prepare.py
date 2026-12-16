@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import random
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from common.config import ROOT, load_config
 from common.corpus import Corpus, ensure_work_corpus
-from common.guides import load_guides
+from common.guides import GuideError, card_problems, load_guides
 from common.ledger import Ledger
 from common.llm import LLM
 
@@ -48,6 +49,11 @@ def _load_jsonl(path):
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
+def _reused(reuse, custodian, name):
+    """Rows of an earlier run's <custodian>/<name>, or [] when not reusing."""
+    return _load_jsonl(reuse / custodian / name) if reuse else []
+
+
 def _write_jsonl(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
@@ -56,6 +62,7 @@ def _write_jsonl(path, rows):
 def _log_stage(ledger, operation, wall_s, cost_usd, phase="build", trigger="once"):
     ledger.log("holyfield", phase, operation, component="guides", trigger=trigger,
                wall_s=wall_s, cost_usd=cost_usd, notes="shared with tyson")
+    print(f"[prepare] {operation}: {wall_s:.0f}s ${cost_usd:.4f}", file=sys.stderr, flush=True)
 
 
 def _add_usage(target: Usage, source: Usage) -> None:
@@ -159,9 +166,10 @@ class _OutputLimit:
         return self.llm.converse(*args, max_tokens=max_tokens or self.max_tokens, **kw)
 
 
-def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
+def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
     llm = _OutputLimit(llm, cfg["guides"]["max_output_tokens"])
     out_root = _out_root(cfg, out)
+    reuse = Path(reuse) if reuse else None
     work = ensure_work_corpus(cfg)
     corpus = Corpus(work)
     custodians = sorted(set(cfg["custodians"].values()))
@@ -184,25 +192,30 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
     survey_usage = Usage()
     start = time.monotonic()
     for custodian in custodians:
+        reused_card = reuse / custodian / "guide.md" if reuse else None
+        if reused_card and reused_card.exists() and not card_problems(reused_card.read_text()):
+            cards[custodian], survey_terms[custodian] = reused_card.read_text(), []
+            continue
         sample = stratified_sample(groups.get(custodian, []), texts, cfg["guides"]["sample_size"], seed)
         card, terms, ok = run_survey(custodian, profiles[custodian], sample, texts, llm, cfg,
                                      survey_usage)
+        if not ok:  # every later stage builds on the cards: stop before spending on them
+            raise GuideError(f"{custodian}: the survey produced no usable card")
         cards[custodian] = card
         survey_terms[custodian] = terms
-        if not ok:
-            skipped.append({"stage": "survey", "custodian": custodian, "item": custodian,
-                            "reason": "unparseable survey output"})
     walls["survey"] = time.monotonic() - start
     _log_stage(ledger, "survey", walls["survey"], survey_usage.cost_usd)
 
     workers = cfg["guides"]["workers"]
 
-    glossary = {}
+    glossary, triage = {}, {}
     glossary_usage = Usage()
     start = time.monotonic()
     for custodian in custodians:
         docs = groups.get(custodian, [])
-        candidates = glossary_candidates(profiles[custodian], cfg)
+        judged = {row["term"].lower(): row for row in _reused(reuse, custodian, "triage.jsonl")}
+        candidates = [t for t in glossary_candidates(profiles[custodian], cfg)
+                      if t.lower() not in judged]
         contexts = term_contexts(candidates, docs, texts, cfg["guides"]["triage_context_chars"])
         offered = [(t, profiles[custodian]["candidate_terms"].get(t, 0), contexts[t])
                    for t in candidates]
@@ -213,9 +226,20 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
         _add_usage(glossary_usage, usage)
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
                        for term, r in batch_skipped)
+        unjudged = {term for term, _ in batch_skipped}  # left for a later run to judge
+        chosen = {t.lower() for t in selected}
+        triage[custodian] = list(judged.values()) + [
+            {"term": t, "doc_freq": n, "selected": t.lower() in chosen}
+            for t, n, _ in offered if t not in unjudged]
 
-        terms = direct_glossary_terms(profiles[custodian], survey_terms[custodian], cfg)
-        terms += [t for t in selected if t.lower() not in {d.lower() for d in terms}]
+        kept = _reused(reuse, custodian, "glossary.jsonl")
+        defined = {e["term"].lower() for e in kept}
+        terms = []
+        for t in (direct_glossary_terms(profiles[custodian], survey_terms[custodian], cfg)
+                  + [r["term"] for r in triage[custodian] if r["selected"]]):
+            if t.lower() not in defined:
+                defined.add(t.lower())
+                terms.append(t)
         rng = random.Random(seed)
         snippets = {term: term_snippets(term, docs, texts, cfg["guides"]["glossary_snippets"], rng)
                    for term in terms}
@@ -223,7 +247,7 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
         batches = [(custodian, terms[i:i + batch_size], snippets, llm)
                   for i in range(0, len(terms), batch_size)]
         entries, batch_skipped, usage = _run_batches(batches, run_glossary_batch, workers)
-        glossary[custodian] = entries
+        glossary[custodian] = kept + entries
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
                        for term, r in batch_skipped)
         _add_usage(glossary_usage, usage)
@@ -235,14 +259,13 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
     start = time.monotonic()
     for custodian in custodians:
         docs = sorted(groups.get(custodian, []), key=lambda d: d.id)
-        reused = ({e["doc_id"]: e for e in _load_jsonl(Path(reuse_catalog) / custodian / "catalog.jsonl")}
-                  if reuse_catalog else {})
+        reused = {e["doc_id"]: e for e in _reused(reuse, custodian, "catalog.jsonl")}
         todo = [d for d in docs if d.id not in reused]
         batch_size = cfg["guides"]["catalog_batch_size"]
         entries, batch_skipped = list(reused.values()), []
         # A fresh run describes documents in batches; any left undescribed (and every document a
         # reused catalog lacks) gets exactly one more attempt, on its own.
-        passes = [1] if reuse_catalog else [batch_size, 1]
+        passes = [1] if reuse else [batch_size, 1]
         for size in passes:
             batches = [(custodian, todo[i:i + size], texts, llm, cfg) for i in range(0, len(todo), size)]
             new_entries, batch_skipped, usage = _run_batches(batches, run_catalog_batch, workers)
@@ -266,6 +289,8 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
     _log_stage(ledger, "corpus_guide", walls["corpus_guide"], corpus_guide_usage.cost_usd)
 
     _write_guides(out_root, custodians, cards, glossary, catalog, corpus_guide_text)
+    for custodian in custodians:
+        _write_jsonl(out_root / custodian / "triage.jsonl", triage[custodian])
     _write_profiles(out_root, custodians, profiles)
 
     usages = {"profile": Usage(), "survey": survey_usage, "glossary": glossary_usage,
@@ -276,7 +301,7 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
         "stages": {name: {**asdict(usages[name]), "wall_s": walls.get(name, 0.0)}
                   for name in STAGE_NAMES},
         "skipped": skipped,
-        "catalog_reused_from": str(reuse_catalog) if reuse_catalog else None,
+        "reused_from": str(reuse) if reuse else None,
         "corpus_fingerprint": {doc.id: hashlib.sha256(texts[doc.id].encode()).hexdigest()
                                for doc in corpus.docs},
     }
@@ -444,8 +469,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--reuse-catalog", help="earlier guides folder: keep its catalog entries and "
-                    "describe only the documents it lacks")
+    ap.add_argument("--reuse", help="earlier guides folder: keep its complete cards, triage "
+                    "decisions, glossary entries and catalog entries; do only what it lacks")
     args = ap.parse_args(argv)
 
     cfg = load_config()
@@ -461,7 +486,7 @@ def main(argv=None):
         return
 
     manifest = prepare(cfg, llm, ledger, out=args.out, dry_run=False,
-                       reuse_catalog=args.reuse_catalog)
+                       reuse=args.reuse)
     print(f"wrote guides to {_out_root(cfg, args.out)} (generated_at={manifest['generated_at']})")
 
 

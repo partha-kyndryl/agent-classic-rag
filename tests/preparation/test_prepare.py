@@ -234,12 +234,54 @@ def test_a_reused_catalog_is_kept_and_only_its_missing_documents_are_described(c
     fake = SmartFakeBedrock()
 
     manifest = prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=tmp_path / "second",
-                       reuse_catalog=first)
+                       reuse=first)
 
     described = [d for t in _user_texts(fake, '"descriptions"') for d in _DOC_IDS.findall(t)]
     assert described == ["kb_doc_fffffff6"]
     catalog = {e["doc_id"]: e for e in _jsonl(tmp_path / "second" / "incidents" / "catalog.jsonl")}
     assert catalog[kept[0]["doc_id"]]["description"] == "Kept from the first run."
     assert "kb_doc_fffffff6" in catalog
-    assert manifest["catalog_reused_from"] == str(first)
+    assert manifest["reused_from"] == str(first)
 
+
+
+def test_a_survey_that_never_yields_a_card_stops_preparation_before_the_costly_stages(cfg, tmp_path):
+    import pytest
+    from common.guides import GuideError
+    fake = SmartFakeBedrock({"survey": lambda text: "reasoning that never reaches the JSON"})
+
+    with pytest.raises(GuideError):
+        prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=tmp_path / "guides")
+    assert not _user_texts(fake, '"selected"') and not _user_texts(fake, '"entries"')
+    assert not (tmp_path / "guides" / "corpus_guide.md").exists()
+
+
+def test_reuse_redoes_only_what_the_earlier_run_did_not_finish(cfg, tmp_path):
+    first = tmp_path / "first"
+    prepare(cfg, LLM(cfg, client=SmartFakeBedrock()), Ledger(cfg), out=first)
+    triage = _jsonl(first / "knowledge_base" / "triage.jsonl")
+    assert {"term", "doc_freq", "selected"} <= set(triage[0])
+    kb_glossary = first / "knowledge_base" / "glossary.jsonl"
+    kb_glossary.write_text("".join(json.dumps(e) + "\n" for e in _jsonl(kb_glossary)
+                                   if e["term"] != "ArgoWorkflow"))
+    card = first / "incidents" / "guide.md"
+    card.write_text(card.read_text().replace("Text.", ""))
+    fake = SmartFakeBedrock()
+
+    prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=tmp_path / "second", reuse=first)
+
+    assert [t for t in _user_texts(fake, "Domain overview")] and \
+        all("Custodian: incidents" in t for t in _user_texts(fake, "Domain overview"))
+    assert _user_texts(fake, '"selected"') == []          # every term was judged before
+    defined = [t for t in _user_texts(fake, '"entries"')]
+    assert len(defined) == 1 and "Term: ArgoWorkflow" in defined[0]
+    assert "ArgoWorkflow" in {e["term"] for e in
+                              _jsonl(tmp_path / "second" / "knowledge_base" / "glossary.jsonl")}
+    load_guides(tmp_path / "second", ["incidents", "knowledge_base", "reports"])
+
+
+def test_each_stage_reports_progress_as_it_finishes(cfg, tmp_path, capsys):
+    prepare(cfg, LLM(cfg, client=SmartFakeBedrock()), Ledger(cfg), out=tmp_path / "guides")
+    err = capsys.readouterr().err
+    for stage in ("survey", "glossary", "catalog", "corpus_guide"):
+        assert f"[prepare] {stage}" in err
