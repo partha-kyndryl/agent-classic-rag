@@ -122,6 +122,48 @@ def test_glossary_candidates_unions_top_terms_low_cardinality_values_survey_term
                                "RareWord", "ZIN"}
 
 
+def test_build_profile_drops_ordinary_capitalised_words_but_keeps_proper_nouns():
+    text = (
+        "## Next Steps\n\n"
+        "The team reviewed the next steps for Zeleneon today. "
+        "This is the next update about Zeleneon. "
+        "The migration steps come next.\n"
+    )
+    profile = build_profile("knowledge_base", [doc("d1", "knowledge_base")], {"d1": text})
+
+    assert "Zeleneon" in profile["candidate_terms"]
+    assert "Next" not in profile["candidate_terms"]
+    assert "Steps" not in profile["candidate_terms"]
+
+
+def test_build_profile_keeps_digit_bearing_tokens_regardless_of_case():
+    text = "Site24x7 monitors uptime. site24x7 dashboards are shared across teams."
+    profile = build_profile("knowledge_base", [doc("d1", "knowledge_base")], {"d1": text})
+
+    assert "Site24x7" in profile["candidate_terms"]
+    assert "site24x7" in profile["candidate_terms"]
+
+
+def test_build_profile_collects_capitalised_multiword_names():
+    text = "Zeleneon is owned by the Platform Ops Dept. Platform Ops Dept also owns PostgreSQL tuning."
+    profile = build_profile("reports", [doc("d1", "reports")], {"d1": text})
+
+    assert "Platform Ops Dept" in profile["candidate_terms"]
+
+
+def test_build_profile_generalises_a_filename_segment_with_many_distinct_values():
+    texts, docs = {}, []
+    for i in range(25):
+        letter = chr(ord("A") + i)
+        doc_id = f"report_2027-02-05_Author-{letter}_aaaaaaaa"
+        docs.append(doc(doc_id))
+        texts[doc_id] = "---\ndepartment: Ops\n---\n\nText."
+
+    profile = build_profile("reports", docs, texts)
+
+    assert profile["filename_patterns"] == {"report_#-#-#_<var>_<hash>": 25}
+
+
 def test_glossary_candidates_deduplicates_preserving_first_occurrence():
     profile = {"candidate_terms": {"Zeleneon": 1}, "frontmatter_fields": {},
               "acronym_expansions": {}}

@@ -6,7 +6,7 @@ from common.guides import CARD_SECTIONS
 from common.llm import LLM
 
 from preparation.llm_stages import (
-    Usage, run_catalog_batch, run_corpus_guide, run_glossary_batch, run_survey,
+    Usage, _extract_json, run_catalog_batch, run_corpus_guide, run_glossary_batch, run_survey,
 )
 
 from .conftest import ScriptedBedrock, resp_text
@@ -14,6 +14,24 @@ from .conftest import ScriptedBedrock, resp_text
 
 def doc(doc_id, custodian):
     return Doc(id=doc_id, path=Path(f"/corpus/{custodian}/{doc_id}.md"), custodian=custodian)
+
+
+def test_extract_json_skips_reasoning_text_written_before_the_json():
+    text = ("Let me think about this step by step. The custodian seems to be a knowledge base.\n"
+            + json.dumps({"sections": {"Domain overview": "Text."}}))
+    assert _extract_json(text, "sections") == {"sections": {"Domain overview": "Text."}}
+
+
+def test_extract_json_picks_the_last_object_that_has_the_expected_key():
+    first = json.dumps({"other": "ignored"})
+    second = json.dumps({"sections": {"Domain overview": "First."}})
+    third = json.dumps({"sections": {"Domain overview": "Second."}})
+    text = f"reasoning... {first}\nmore reasoning {second}\nfinal answer {third}"
+    assert _extract_json(text, "sections") == {"sections": {"Domain overview": "Second."}}
+
+
+def test_extract_json_returns_none_when_no_object_has_the_expected_key():
+    assert _extract_json(json.dumps({"other": "x"}), "sections") is None
 
 
 def test_run_survey_builds_a_card_with_every_section_from_good_json(cfg):
@@ -33,6 +51,20 @@ def test_run_survey_builds_a_card_with_every_section_from_good_json(cfg):
     assert terms == ["Zeleneon", "ZIN"]
     for section in CARD_SECTIONS:
         assert f"## {section}" in card
+
+
+def test_run_survey_parses_json_preceded_by_reasoning_text(cfg):
+    good = json.dumps({"sections": {s: f"About {s.lower()}." for s in CARD_SECTIONS},
+                       "significant_terms": ["Zeleneon"]})
+    reasoning_then_json = "I'll inspect the samples first, then write the card.\n" + good
+    llm = LLM(cfg, client=ScriptedBedrock([resp_text(reasoning_then_json)]))
+    profile = {"doc_count": 1, "filename_patterns": {}, "frontmatter_fields": {},
+              "headings": {}, "bold_labels": {}, "wikilink_count": 0}
+
+    card, terms, ok = run_survey("knowledge_base", profile, [], {}, llm, cfg, Usage())
+
+    assert ok is True
+    assert terms == ["Zeleneon"]
 
 
 def test_run_survey_falls_back_to_empty_sections_without_raising_on_garbage(cfg):

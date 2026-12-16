@@ -9,6 +9,7 @@ import hashlib
 import json
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -52,6 +53,35 @@ def _write_jsonl(path, rows):
 def _log_stage(ledger, operation, wall_s, cost_usd, phase="build", trigger="once"):
     ledger.log("holyfield", phase, operation, component="guides", trigger=trigger,
                wall_s=wall_s, cost_usd=cost_usd, notes="shared with tyson")
+
+
+def _add_usage(target: Usage, source: Usage) -> None:
+    target.calls += source.calls
+    target.input_tokens += source.input_tokens
+    target.output_tokens += source.output_tokens
+    target.cost_usd += source.cost_usd
+
+
+def _run_batches(batches, run_batch, max_workers):
+    """batches: ordered list of positional-arg tuples for run_batch(*args, usage) -> (entries,
+    skipped). Runs batches concurrently; each gets its own Usage (no shared mutable state across
+    threads), so totals are merged in the calling thread once every batch has finished. Returns
+    (entries, skipped, usage) with entries/skipped flattened in batch order regardless of which
+    batch's call completes first."""
+    local_usages = [Usage() for _ in batches]
+    results = [None] * len(batches)
+    with ThreadPoolExecutor(max_workers=max_workers) as ex:
+        futures = {ex.submit(run_batch, *args, local_usages[i]): i for i, args in enumerate(batches)}
+        for future in as_completed(futures):
+            results[futures[future]] = future.result()
+
+    usage = Usage()
+    entries, skipped = [], []
+    for (batch_entries, batch_skipped), batch_usage in zip(results, local_usages):
+        entries.extend(batch_entries)
+        skipped.extend(batch_skipped)
+        _add_usage(usage, batch_usage)
+    return entries, skipped, usage
 
 
 def _estimate_call(cfg, model_role, chars):
@@ -147,6 +177,8 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
                             "reason": "unparseable survey output"})
     _log_stage(ledger, "survey", time.monotonic() - start, survey_usage.cost_usd)
 
+    workers = cfg["guides"]["workers"]
+
     glossary = {}
     glossary_usage = Usage()
     start = time.monotonic()
@@ -156,16 +188,14 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
         snippets = {term: term_snippets(term, groups.get(custodian, []), texts,
                                         cfg["guides"]["glossary_snippets"], rng)
                    for term in candidates}
-        entries = []
         batch_size = cfg["guides"]["glossary_batch_size"]
-        for i in range(0, len(candidates), batch_size):
-            batch = candidates[i:i + batch_size]
-            batch_entries, batch_skipped = run_glossary_batch(custodian, batch, snippets, llm,
-                                                               glossary_usage)
-            entries.extend(batch_entries)
-            skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
-                           for term, r in batch_skipped)
+        batches = [(custodian, candidates[i:i + batch_size], snippets, llm)
+                  for i in range(0, len(candidates), batch_size)]
+        entries, batch_skipped, usage = _run_batches(batches, run_glossary_batch, workers)
         glossary[custodian] = entries
+        skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
+                       for term, r in batch_skipped)
+        _add_usage(glossary_usage, usage)
     _log_stage(ledger, "glossary", time.monotonic() - start, glossary_usage.cost_usd)
 
     catalog = {}
@@ -173,16 +203,14 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
     start = time.monotonic()
     for custodian in custodians:
         docs = sorted(groups.get(custodian, []), key=lambda d: d.id)
-        entries = []
         batch_size = cfg["guides"]["catalog_batch_size"]
-        for i in range(0, len(docs), batch_size):
-            batch = docs[i:i + batch_size]
-            batch_entries, batch_skipped = run_catalog_batch(custodian, batch, texts, llm, cfg,
-                                                              catalog_usage)
-            entries.extend(batch_entries)
-            skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id, "reason": r}
-                           for doc_id, r in batch_skipped)
+        batches = [(custodian, docs[i:i + batch_size], texts, llm, cfg)
+                  for i in range(0, len(docs), batch_size)]
+        entries, batch_skipped, usage = _run_batches(batches, run_catalog_batch, workers)
         catalog[custodian] = entries
+        skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id, "reason": r}
+                       for doc_id, r in batch_skipped)
+        _add_usage(catalog_usage, usage)
     _log_stage(ledger, "catalog", time.monotonic() - start, catalog_usage.cost_usd)
 
     corpus_guide_usage = Usage()
@@ -291,20 +319,19 @@ def update(changes, cfg, llm, ledger, out=None):
         batch_docs = [docs_by_id[doc_id] for op, doc_id in ops
                      if op in ("add", "modify") and doc_id in docs_by_id]
         if batch_docs:
-            catalog_usage = Usage()
             start = time.monotonic()
             batch_size = cfg["guides"]["catalog_batch_size"]
-            for i in range(0, len(batch_docs), batch_size):
-                batch = batch_docs[i:i + batch_size]
-                entries, batch_skipped = run_catalog_batch(custodian, batch, texts, llm, cfg,
-                                                            catalog_usage)
-                for entry in entries:
-                    catalog_entries[entry["doc_id"]] = entry
-                    summary["catalog_regenerated"].append(entry["doc_id"])
-                    fingerprint[entry["doc_id"]] = hashlib.sha256(texts[entry["doc_id"]].encode()) \
-                        .hexdigest()
-                skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id,
-                                "reason": r} for doc_id, r in batch_skipped)
+            batches = [(custodian, batch_docs[i:i + batch_size], texts, llm, cfg)
+                      for i in range(0, len(batch_docs), batch_size)]
+            entries, batch_skipped, catalog_usage = _run_batches(batches, run_catalog_batch,
+                                                                  cfg["guides"]["workers"])
+            for entry in entries:
+                catalog_entries[entry["doc_id"]] = entry
+                summary["catalog_regenerated"].append(entry["doc_id"])
+                fingerprint[entry["doc_id"]] = hashlib.sha256(texts[entry["doc_id"]].encode()) \
+                    .hexdigest()
+            skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id,
+                            "reason": r} for doc_id, r in batch_skipped)
             _log_stage(ledger, "update_catalog", time.monotonic() - start, catalog_usage.cost_usd,
                       phase="maintain", trigger="per_change")
         _write_jsonl(catalog_path, sorted(catalog_entries.values(), key=lambda e: e["doc_id"]))
@@ -320,18 +347,17 @@ def update(changes, cfg, llm, ledger, out=None):
             snippets = {term: term_snippets(term, groups.get(custodian, []), texts,
                                             cfg["guides"]["glossary_snippets"], rng)
                        for term in to_glossary}
-            glossary_usage = Usage()
             start = time.monotonic()
             batch_size = cfg["guides"]["glossary_batch_size"]
-            for i in range(0, len(to_glossary), batch_size):
-                batch = to_glossary[i:i + batch_size]
-                entries, batch_skipped = run_glossary_batch(custodian, batch, snippets, llm,
-                                                             glossary_usage)
-                for entry in entries:
-                    glossary_entries[entry["term"]] = entry
-                    summary["glossary_added"].append(entry["term"])
-                skipped.extend({"stage": "glossary", "custodian": custodian, "item": term,
-                                "reason": r} for term, r in batch_skipped)
+            batches = [(custodian, to_glossary[i:i + batch_size], snippets, llm)
+                      for i in range(0, len(to_glossary), batch_size)]
+            entries, batch_skipped, glossary_usage = _run_batches(batches, run_glossary_batch,
+                                                                   cfg["guides"]["workers"])
+            for entry in entries:
+                glossary_entries[entry["term"]] = entry
+                summary["glossary_added"].append(entry["term"])
+            skipped.extend({"stage": "glossary", "custodian": custodian, "item": term,
+                            "reason": r} for term, r in batch_skipped)
             _log_stage(ledger, "update_glossary", time.monotonic() - start, glossary_usage.cost_usd,
                       phase="maintain", trigger="per_change")
             _write_jsonl(glossary_path, sorted(glossary_entries.values(), key=lambda e: e["term"]))

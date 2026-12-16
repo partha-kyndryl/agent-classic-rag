@@ -5,13 +5,10 @@ skipped (and the caller records it in the manifest) rather than raising, except 
 and custodian cards, which always need valid content and fall back to mechanical text.
 """
 import json
-import re
 from dataclasses import dataclass
 
 from common.guides import CARD_SECTIONS, STATUSES
 from preparation.profile import HEADING_ANY_RE, mechanical_fields
-
-_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 
 @dataclass
@@ -22,9 +19,20 @@ class Usage:
     cost_usd: float = 0.0
 
 
-def _clean_json(text):
-    cleaned = _FENCE_RE.sub("", text.strip()).strip()
-    return json.loads(cleaned)
+def _extract_json(text, key):
+    """The last JSON object in text with top-level key `key`. gpt-oss on Bedrock often writes
+    reasoning text before the JSON, and sometimes emits more than one JSON object."""
+    decoder, data = json.JSONDecoder(), None
+    for i, ch in enumerate(text):
+        if ch != "{":
+            continue
+        try:
+            obj, _ = decoder.raw_decode(text, i)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and key in obj:
+            data = obj
+    return data
 
 
 def call_llm(llm, model, prompt, system, purpose, usage, max_tokens=None):
@@ -41,19 +49,18 @@ def call_llm(llm, model, prompt, system, purpose, usage, max_tokens=None):
     return result.text
 
 
-def call_json(llm, model, prompt, system, purpose, usage, max_tokens=None):
-    """Call once, retry once more on exception or unparseable JSON. Returns (data, last_text);
-    data is None if neither attempt produced parseable JSON."""
+def call_json(llm, model, prompt, system, purpose, usage, key, max_tokens=None):
+    """Call once, retry once more on exception or output with no JSON object containing `key`.
+    Returns (data, last_text); data is None if neither attempt produced one."""
     last_text = None
     for _ in range(2):
         text = call_llm(llm, model, prompt, system, purpose, usage, max_tokens)
         if text is None:
             continue
         last_text = text
-        try:
-            return _clean_json(text), last_text
-        except (ValueError, TypeError):
-            continue
+        data = _extract_json(text, key)
+        if data is not None:
+            return data, last_text
     return None, last_text
 
 
@@ -98,7 +105,8 @@ def run_survey(custodian, profile, sample_docs, texts, llm, cfg, usage):
         f"Custodian: {custodian}\n\nProfile statistics:\n{json.dumps(_profile_summary(profile))}\n\n"
         f"Sampled documents ({len(sample_docs)} of {profile['doc_count']}):\n\n" + "\n\n".join(blocks)
     )
-    data, _ = call_json(llm, "answer", prompt, SURVEY_SYSTEM, f"guides:survey:{custodian}", usage)
+    data, _ = call_json(llm, "answer", prompt, SURVEY_SYSTEM, f"guides:survey:{custodian}", usage,
+                        "sections")
 
     ok = isinstance(data, dict) and isinstance(data.get("sections"), dict)
     if ok:
@@ -143,7 +151,8 @@ def run_glossary_batch(custodian, terms, snippets_by_term, llm, usage):
         f"Custodian: {custodian}\n\nDefine each of these {len(terms)} terms:\n\n"
         + "\n\n".join(_term_block(t, snippets_by_term[t]) for t in terms)
     )
-    data, _ = call_json(llm, "answer", prompt, GLOSSARY_SYSTEM, f"guides:glossary:{custodian}", usage)
+    data, _ = call_json(llm, "answer", prompt, GLOSSARY_SYSTEM, f"guides:glossary:{custodian}", usage,
+                        "entries")
     if not (isinstance(data, dict) and isinstance(data.get("entries"), list)):
         return [], [(t, "unparseable glossary batch output") for t in terms]
 
@@ -192,7 +201,8 @@ def run_catalog_batch(custodian, docs, texts, llm, cfg, usage):
         + "\n\n".join(_doc_sample_block(d, texts[d.id], cfg["guides"]["catalog_doc_chars"])
                        for d in docs)
     )
-    data, _ = call_json(llm, "rerank", prompt, CATALOG_SYSTEM, f"guides:catalog:{custodian}", usage)
+    data, _ = call_json(llm, "rerank", prompt, CATALOG_SYSTEM, f"guides:catalog:{custodian}", usage,
+                        "descriptions")
     descriptions = data.get("descriptions") if isinstance(data, dict) else None
     if not isinstance(descriptions, dict):
         return [], [(d.id, "unparseable catalog batch output") for d in docs]

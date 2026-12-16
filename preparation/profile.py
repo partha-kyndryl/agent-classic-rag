@@ -19,6 +19,9 @@ WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 PAREN_EXPANSION_RE = re.compile(
     r"\b([A-Z][A-Za-z0-9]+(?:[ -][A-Z][A-Za-z0-9]+){0,3})\s\(([A-Z][A-Z0-9]{1,7})\)")
 TOKEN_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*\b")
+SIMPLE_WORD_RE = re.compile(r"\b[A-Za-z]+\b")
+MULTIWORD_NAME_RE = re.compile(r"\b[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){1,3}\b")
+FILENAME_VAR_THRESHOLD = 20
 
 
 def filename_pattern(stem: str) -> str:
@@ -26,6 +29,23 @@ def filename_pattern(stem: str) -> str:
     report_2027-02-05_Amber-Irwin_bd5a93bd -> report_#-#-#_Amber-Irwin_<hash>."""
     s = HEX_RE.sub("<hash>", stem)
     return DIGITS_RE.sub("#", s)
+
+
+def _generalise_filename_segments(patterns: list) -> list:
+    """patterns: one filename_pattern() string per doc. Any underscore-separated segment whose
+    distinct values (among same-length patterns, at that position) number more than
+    FILENAME_VAR_THRESHOLD is generalised to <var>, e.g. one pattern per author collapses to
+    report_#-#-#_<var>_<hash>."""
+    split = [p.split("_") for p in patterns]
+    by_length: dict = {}
+    for segs in split:
+        by_length.setdefault(len(segs), []).append(segs)
+    var_positions = {
+        length: {i for i in range(length) if len({row[i] for row in rows}) > FILENAME_VAR_THRESHOLD}
+        for length, rows in by_length.items()
+    }
+    return ["_".join("<var>" if i in var_positions[len(segs)] else seg for i, seg in enumerate(segs))
+            for segs in split]
 
 
 def parse_frontmatter(text: str) -> dict:
@@ -39,18 +59,37 @@ def parse_frontmatter(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _is_candidate_token(token: str) -> bool:
+def _case_tally(text: str, cap_counts: Counter, low_counts: Counter) -> None:
+    """Tallies, per lowercase word, how often it occurs Capitalised vs. all-lowercase in text."""
+    for token in SIMPLE_WORD_RE.findall(text):
+        if token.isupper():
+            continue
+        if token[:1].isupper() and token[1:].islower():
+            cap_counts[token.lower()] += 1
+        elif token.islower():
+            low_counts[token] += 1
+
+
+def _is_candidate_token(token: str, cap_counts: Counter, low_counts: Counter) -> bool:
+    if any(c.isdigit() for c in token):  # digit-bearing: candidate regardless of case
+        return True
     if "-" in token and any(c.isupper() for c in token):
         return True
     if token.isupper() and len(token) >= 2:
         return True
     if re.search(r"[a-z0-9][A-Z]", token):  # internal caps: CamelCase
         return True
-    return token[:1].isupper() and token[1:].islower() and len(token) >= 3
+    if token[:1].isupper() and token[1:].islower() and len(token) >= 3:
+        # Ordinary words are capitalised at sentence/heading starts but appear lowercase
+        # mid-sentence; a genuine name rarely appears lowercase anywhere in the text.
+        key = token.lower()
+        return cap_counts.get(key, 0) > low_counts.get(key, 0)
+    return False
 
 
-def candidate_tokens(text: str) -> set:
-    found = {t for t in TOKEN_RE.findall(text) if _is_candidate_token(t)}
+def candidate_tokens(text: str, cap_counts: Counter, low_counts: Counter) -> set:
+    found = {t for t in TOKEN_RE.findall(text) if _is_candidate_token(t, cap_counts, low_counts)}
+    found.update(MULTIWORD_NAME_RE.findall(text))
     for full, acronym in PAREN_EXPANSION_RE.findall(text):
         found.add(full.strip())
         found.add(acronym.strip())
@@ -74,7 +113,6 @@ def mechanical_fields(custodian: str, doc_id: str, text: str) -> dict:
 
 def build_profile(custodian: str, docs: list, texts: dict) -> dict:
     """docs: list of common.corpus.Doc for this custodian. texts: {doc_id: text}."""
-    filename_patterns = Counter()
     frontmatter_coverage = Counter()
     frontmatter_values: dict = {}
     headings = Counter()
@@ -83,9 +121,12 @@ def build_profile(custodian: str, docs: list, texts: dict) -> dict:
     candidate_doc_freq = Counter()
     expansions: dict = {}
 
+    cap_counts, low_counts = Counter(), Counter()
+    for doc in docs:
+        _case_tally(texts[doc.id], cap_counts, low_counts)
+
     for doc in docs:
         text = texts[doc.id]
-        filename_patterns[filename_pattern(doc.id)] += 1
 
         for field, value in parse_frontmatter(text).items():
             frontmatter_coverage[field] += 1
@@ -100,9 +141,11 @@ def build_profile(custodian: str, docs: list, texts: dict) -> dict:
             bold_labels[label.strip()] += 1
         wikilink_count += len(WIKILINK_RE.findall(text))
 
-        for token in candidate_tokens(text):
+        for token in candidate_tokens(text, cap_counts, low_counts):
             candidate_doc_freq[token] += 1
         expansions.update(acronym_expansions(text))
+
+    filename_patterns = Counter(_generalise_filename_segments([filename_pattern(d.id) for d in docs]))
 
     return {
         "custodian": custodian,

@@ -1,17 +1,45 @@
 import json
+import time
 from pathlib import Path
 
 from common.guides import load_guides
 from common.ledger import Ledger
 from common.llm import LLM
 
-from preparation.prepare import prepare
+from preparation.prepare import _run_batches, prepare
 
 from .conftest import SmartFakeBedrock
 
 
 def _llm(cfg, overrides=None):
     return LLM(cfg, client=SmartFakeBedrock(overrides))
+
+
+def test_run_batches_preserves_order_and_merges_usage_despite_out_of_order_completion():
+    def run_batch(label, delay, usage):
+        time.sleep(delay)
+        usage.calls += 1
+        usage.input_tokens += 10
+        return [label], [(label, "a reason")]
+
+    batches = [("first", 0.06), ("second", 0.0), ("third", 0.03)]
+    entries, skipped, usage = _run_batches(batches, run_batch, max_workers=3)
+
+    assert entries == ["first", "second", "third"]
+    assert skipped == [("first", "a reason"), ("second", "a reason"), ("third", "a reason")]
+    assert usage.calls == 3
+    assert usage.input_tokens == 30
+
+
+def test_run_batches_runs_batches_concurrently_not_sequentially():
+    def run_batch(label, usage):
+        time.sleep(0.1)
+        return [label], []
+
+    batches = [("a",), ("b",), ("c",), ("d",)]
+    start = time.monotonic()
+    _run_batches(batches, run_batch, max_workers=4)
+    assert time.monotonic() - start < 0.3  # sequential would take ~0.4s
 
 
 def test_prepare_writes_guides_that_load_guides_accepts(cfg, tmp_path):
