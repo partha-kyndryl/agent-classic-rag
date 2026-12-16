@@ -1,5 +1,6 @@
 import argparse
 import json
+from pathlib import Path
 
 from common.config import ROOT, load_config
 from common.corpus import Corpus, paragraphs
@@ -37,6 +38,8 @@ def build_evidence(doc_ids: list, corpus: Corpus) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", required=True)
+    ap.add_argument("--questions", type=Path)
+    ap.add_argument("--packets", type=Path)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
@@ -45,7 +48,8 @@ def main(argv=None):
     corpus = Corpus(ROOT / cfg["paths"]["source_corpus"])
 
     packets = {}
-    with open(ROOT / cfg["paths"]["entlore"] / "golden_packets.jsonl") as f:
+    packets_path = args.packets or (ROOT / cfg["paths"]["entlore"] / "golden_packets.jsonl")
+    with open(packets_path) as f:
         for line in f:
             line = line.strip()
             if line:
@@ -53,7 +57,7 @@ def main(argv=None):
                 packets[packet["id"]] = packet
 
     records = []
-    for question in load_questions(cfg, split=args.split):
+    for question in load_questions(cfg, split=args.split, path=args.questions):
         doc_ids = _evidence_doc_ids(packets[question.id])
         evidence = build_evidence(doc_ids, corpus)
         messages = [{"role": "user",

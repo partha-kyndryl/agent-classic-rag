@@ -18,6 +18,8 @@ def main(argv=None):
     group.add_argument("--system-module")
     ap.add_argument("--rung", required=True)
     ap.add_argument("--split", required=True)
+    ap.add_argument("--questions", type=Path)
+    ap.add_argument("--packets", type=Path)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--ids")
     ap.add_argument("--out", required=True)
@@ -31,7 +33,7 @@ def main(argv=None):
     ledger = Ledger(cfg)
     llm = LLM(cfg)
 
-    questions = load_questions(cfg, split=args.split)
+    questions = load_questions(cfg, split=args.split, path=args.questions)
     if args.ids:
         wanted = set(args.ids.split(","))
         questions = [q for q in questions if q.id in wanted]
