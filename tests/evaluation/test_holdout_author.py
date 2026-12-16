@@ -87,3 +87,18 @@ def test_run_loads_arbitrary_custom_split_from_override(tmp_path, monkeypatch):
     run.main(["--system-module", "unused", "--rung", "D0", "--split", "author",
               "--questions", str(custom), "--out", str(tmp_path / "out.jsonl")])
     assert captured == [("custom-1", "author")]
+
+
+def test_summary_values_sit_under_their_headings():
+    from evaluation.score import Score, _summary_table
+
+    s = Score(system="tyson", rung="R3", split="dev", question_id="q", tier="l3", bucket="cross",
+              correct=0, partial=0.5, set_precision=0.25, set_recall=0.75, abstained=1, errored=0,
+              abstained_wrongly=1, confident_wrong=0, evidence_recall_doc=0.0,
+              evidence_recall_para=0.0, citation_valid=0.0, citation_gold_overlap=0.0, llm_calls=1,
+              tool_calls=0, input_tokens=1, output_tokens=1, cost_usd=0.0, latency_s=1.0,
+              judged=False)
+    header, _, row = _summary_table([s])[:3]
+    cells = dict(zip(header.strip("| ").split(" | "), row.strip("| ").split(" | ")))
+    assert cells["Mean set precision"] == "0.250" and cells["Mean set recall"] == "0.750"
+    assert cells["Abstained"] == "1" and cells["Abstained wrongly"] == "1"

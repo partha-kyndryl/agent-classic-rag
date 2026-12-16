@@ -278,9 +278,8 @@ def _summary_table(scores: Iterable[Score], dimension: str | None = None) -> lis
     if dimension:
         columns.append(dimension.capitalize())
     columns.extend([
-        "n", "Correct", "Correct %", "Mean partial", "Abstained", "Errored", "Abstained wrongly",
-        "Mean set precision", "Mean set recall",
-        "Confident wrong", "Mean evidence recall (doc)", "Mean evidence recall (para)",
+        "n", "Correct", "Correct %", "Mean partial", "Mean set precision", "Mean set recall",
+        "Abstained", "Errored", "Abstained wrongly", "Confident wrong", "Mean evidence recall (doc)", "Mean evidence recall (para)",
         "Mean citation validity", "Mean citation gold overlap (lower bound)", "Total cost (USD)",
         "Cost per correct answer (USD)", "Median latency (s)", "P90 latency (s)",
     ])
