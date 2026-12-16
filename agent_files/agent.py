@@ -448,7 +448,9 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
         context_text = _h3_context_text(question_text, notebook, history, forced)
         messages = [{"role": "user", "content": [{"text": context_text}]}]
         if prev_tool_use is not None:
-            messages.append({"role": "assistant", "content": [{"toolUse": tu} for tu in prev_tool_use]})
+            # Bedrock rejects replayed toolUse names outside [a-zA-Z0-9_-]+ (gpt-oss sometimes emits them).
+            messages.append({"role": "assistant", "content": [
+                {"toolUse": {**tu, "name": re.sub(r"[^a-zA-Z0-9_-]", "_", tu["name"])}} for tu in prev_tool_use]})
             messages.append({"role": "user", "content": prev_tool_results})
         messages_json = json.dumps(messages)
         message_chars = len(messages_json)
