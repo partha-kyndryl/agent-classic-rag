@@ -167,3 +167,16 @@ def test_every_preparation_call_gets_the_configured_output_limit_and_stages_reco
     assert fake.calls and {c["inferenceConfig"]["maxTokens"] for c in fake.calls} == {12345}
     for stage in ("survey", "glossary", "catalog", "corpus_guide"):
         assert manifest["stages"][stage]["wall_s"] > 0, stage
+
+
+def test_infrastructure_errors_stop_preparation_instead_of_publishing_empty_guides(cfg, tmp_path):
+    import pytest
+    from botocore.exceptions import TokenRetrievalError
+
+    class Expired:
+        def converse(self, **kw):
+            raise TokenRetrievalError(provider="sso", error_msg="Token has expired")
+
+    with pytest.raises(TokenRetrievalError):
+        prepare(cfg, LLM(cfg, client=Expired()), Ledger(cfg), out=tmp_path / "guides")
+    assert not (tmp_path / "guides" / "corpus_guide.md").exists()
