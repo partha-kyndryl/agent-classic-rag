@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from pathlib import Path
 
@@ -9,6 +10,8 @@ from common.llm import LLM
 from preparation.prepare import _run_batches, prepare
 
 from .conftest import SmartFakeBedrock
+
+_DOC_IDS = re.compile(r"^### (.+)$", re.MULTILINE)
 
 
 def _llm(cfg, overrides=None):
@@ -128,7 +131,7 @@ def test_bad_llm_output_is_skipped_and_recorded_without_raising(cfg, tmp_path):
 
 def test_rare_term_named_by_the_survey_gets_a_glossary_entry(cfg, tmp_path):
     out = tmp_path / "guides"
-    cfg["guides"]["glossary_terms"] = 0       # exclude frequency-ranked candidates
+    cfg["guides"]["min_doc_freq"] = 10 ** 6   # exclude frequency-ranked candidates
     cfg["guides"]["low_cardinality_max"] = 0  # exclude frontmatter-value candidates
 
     def survey_names_rareword(user_text):
@@ -180,3 +183,63 @@ def test_infrastructure_errors_stop_preparation_instead_of_publishing_empty_guid
     with pytest.raises(TokenRetrievalError):
         prepare(cfg, LLM(cfg, client=Expired()), Ledger(cfg), out=tmp_path / "guides")
     assert not (tmp_path / "guides" / "corpus_guide.md").exists()
+
+
+def _user_texts(fake, marker):
+    return [c["messages"][0]["content"][0]["text"] for c in fake.calls
+            if marker in c["system"][0]["text"]]
+
+
+def _jsonl(path):
+    return [json.loads(l) for l in path.read_text().splitlines()]
+
+
+def test_every_shared_term_is_offered_for_triage_and_only_selected_terms_are_defined(cfg, tmp_path):
+    from preparation.profile import glossary_candidates
+    cfg["guides"]["triage_batch_size"] = 3
+    cfg["guides"]["low_cardinality_max"] = 0
+    fake = SmartFakeBedrock({"triage": lambda text: json.dumps({"selected": ["argoworkflow"]})})
+    out = tmp_path / "guides"
+
+    prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=out)
+
+    offered = "\n".join(_user_texts(fake, '"selected"'))
+    profile = json.loads((out / "knowledge_base" / "profile.json").read_text())
+    candidates = glossary_candidates(profile, cfg)
+    assert len(candidates) > 3 and all(f"- {t} (docs:" in offered for t in candidates)
+    assert {e["term"] for e in _jsonl(out / "knowledge_base" / "glossary.jsonl")} == {"ArgoWorkflow"}
+
+
+def test_a_document_left_undescribed_is_retried_once_on_its_own(cfg, tmp_path):
+    def drop_from_batches(text):
+        ids = _DOC_IDS.findall(text)
+        return json.dumps({"descriptions": {d: f"About {d}." for d in ids
+                                            if len(ids) == 1 or d != "kb_doc_fffffff6"}})
+    fake = SmartFakeBedrock({"catalog": drop_from_batches})
+    out = tmp_path / "guides"
+
+    manifest = prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=out)
+
+    assert "kb_doc_fffffff6" in {e["doc_id"] for e in _jsonl(out / "incidents" / "catalog.jsonl")}
+    assert manifest["skipped"] == []
+
+
+def test_a_reused_catalog_is_kept_and_only_its_missing_documents_are_described(cfg, tmp_path):
+    first = tmp_path / "first"
+    prepare(cfg, LLM(cfg, client=SmartFakeBedrock()), Ledger(cfg), out=first)
+    incidents = first / "incidents" / "catalog.jsonl"
+    kept = [e for e in _jsonl(incidents) if e["doc_id"] != "kb_doc_fffffff6"]
+    kept[0]["description"] = "Kept from the first run."
+    incidents.write_text("".join(json.dumps(e) + "\n" for e in kept))
+    fake = SmartFakeBedrock()
+
+    manifest = prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=tmp_path / "second",
+                       reuse_catalog=first)
+
+    described = [d for t in _user_texts(fake, '"descriptions"') for d in _DOC_IDS.findall(t)]
+    assert described == ["kb_doc_fffffff6"]
+    catalog = {e["doc_id"]: e for e in _jsonl(tmp_path / "second" / "incidents" / "catalog.jsonl")}
+    assert catalog[kept[0]["doc_id"]]["description"] == "Kept from the first run."
+    assert "kb_doc_fffffff6" in catalog
+    assert manifest["catalog_reused_from"] == str(first)
+

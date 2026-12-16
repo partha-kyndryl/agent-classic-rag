@@ -20,9 +20,12 @@ from common.guides import load_guides
 from common.ledger import Ledger
 from common.llm import LLM
 
-from preparation.llm_stages import Usage, run_catalog_batch, run_corpus_guide, run_glossary_batch, run_survey
+from preparation.llm_stages import (
+    Usage, run_catalog_batch, run_corpus_guide, run_glossary_batch, run_survey, run_triage_batch,
+)
 from preparation.profile import (
-    build_profile, glossary_candidates, stratified_sample, term_snippets,
+    build_profile, direct_glossary_terms, glossary_candidates, stratified_sample, term_contexts,
+    term_snippets,
 )
 
 STAGE_NAMES = ["profile", "survey", "glossary", "catalog", "corpus_guide"]
@@ -108,12 +111,13 @@ def _dry_run_report(cfg, custodians, profiles):
     survey_chars = guides_cfg["sample_size"] * guides_cfg["sample_doc_chars"]
     report["survey"] = totals("answer", len(custodians), survey_chars)
 
-    glossary_calls = 0
-    glossary_chars = guides_cfg["glossary_batch_size"] * guides_cfg["glossary_snippets"] * 200
+    # Triage only: how many terms it selects for definition is not known before it runs.
+    triage_calls = 0
+    triage_chars = guides_cfg["triage_batch_size"] * (2 * guides_cfg["triage_context_chars"] + 40)
     for custodian in custodians:
-        n_terms = len(glossary_candidates(profiles[custodian], [], cfg))
-        glossary_calls += -(-n_terms // guides_cfg["glossary_batch_size"]) if n_terms else 0
-    report["glossary"] = totals("answer", glossary_calls, glossary_chars)
+        n_terms = len(glossary_candidates(profiles[custodian], cfg))
+        triage_calls += -(-n_terms // guides_cfg["triage_batch_size"])
+    report["glossary"] = totals("answer", triage_calls, triage_chars)
 
     catalog_calls = 0
     catalog_chars = guides_cfg["catalog_batch_size"] * guides_cfg["catalog_doc_chars"]
@@ -155,7 +159,7 @@ class _OutputLimit:
         return self.llm.converse(*args, max_tokens=max_tokens or self.max_tokens, **kw)
 
 
-def prepare(cfg, llm, ledger, out=None, dry_run=False):
+def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse_catalog=None):
     llm = _OutputLimit(llm, cfg["guides"]["max_output_tokens"])
     out_root = _out_root(cfg, out)
     work = ensure_work_corpus(cfg)
@@ -197,14 +201,27 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
     glossary_usage = Usage()
     start = time.monotonic()
     for custodian in custodians:
-        candidates = glossary_candidates(profiles[custodian], survey_terms[custodian], cfg)
+        docs = groups.get(custodian, [])
+        candidates = glossary_candidates(profiles[custodian], cfg)
+        contexts = term_contexts(candidates, docs, texts, cfg["guides"]["triage_context_chars"])
+        offered = [(t, profiles[custodian]["candidate_terms"].get(t, 0), contexts[t])
+                   for t in candidates]
+        triage_size = cfg["guides"]["triage_batch_size"]
+        batches = [(custodian, offered[i:i + triage_size], llm)
+                  for i in range(0, len(offered), triage_size)]
+        selected, batch_skipped, usage = _run_batches(batches, run_triage_batch, workers)
+        _add_usage(glossary_usage, usage)
+        skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
+                       for term, r in batch_skipped)
+
+        terms = direct_glossary_terms(profiles[custodian], survey_terms[custodian], cfg)
+        terms += [t for t in selected if t.lower() not in {d.lower() for d in terms}]
         rng = random.Random(seed)
-        snippets = {term: term_snippets(term, groups.get(custodian, []), texts,
-                                        cfg["guides"]["glossary_snippets"], rng)
-                   for term in candidates}
+        snippets = {term: term_snippets(term, docs, texts, cfg["guides"]["glossary_snippets"], rng)
+                   for term in terms}
         batch_size = cfg["guides"]["glossary_batch_size"]
-        batches = [(custodian, candidates[i:i + batch_size], snippets, llm)
-                  for i in range(0, len(candidates), batch_size)]
+        batches = [(custodian, terms[i:i + batch_size], snippets, llm)
+                  for i in range(0, len(terms), batch_size)]
         entries, batch_skipped, usage = _run_batches(batches, run_glossary_batch, workers)
         glossary[custodian] = entries
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
@@ -218,14 +235,24 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
     start = time.monotonic()
     for custodian in custodians:
         docs = sorted(groups.get(custodian, []), key=lambda d: d.id)
+        reused = ({e["doc_id"]: e for e in _load_jsonl(Path(reuse_catalog) / custodian / "catalog.jsonl")}
+                  if reuse_catalog else {})
+        todo = [d for d in docs if d.id not in reused]
         batch_size = cfg["guides"]["catalog_batch_size"]
-        batches = [(custodian, docs[i:i + batch_size], texts, llm, cfg)
-                  for i in range(0, len(docs), batch_size)]
-        entries, batch_skipped, usage = _run_batches(batches, run_catalog_batch, workers)
-        catalog[custodian] = entries
+        entries, batch_skipped = list(reused.values()), []
+        # A fresh run describes documents in batches; any left undescribed (and every document a
+        # reused catalog lacks) gets exactly one more attempt, on its own.
+        passes = [1] if reuse_catalog else [batch_size, 1]
+        for size in passes:
+            batches = [(custodian, todo[i:i + size], texts, llm, cfg) for i in range(0, len(todo), size)]
+            new_entries, batch_skipped, usage = _run_batches(batches, run_catalog_batch, workers)
+            entries += new_entries
+            _add_usage(catalog_usage, usage)
+            left = {doc_id for doc_id, _ in batch_skipped}
+            todo = [d for d in todo if d.id in left]
+        catalog[custodian] = sorted(entries, key=lambda e: e["doc_id"])
         skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id, "reason": r}
                        for doc_id, r in batch_skipped)
-        _add_usage(catalog_usage, usage)
     walls["catalog"] = time.monotonic() - start
     _log_stage(ledger, "catalog", walls["catalog"], catalog_usage.cost_usd)
 
@@ -249,6 +276,7 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
         "stages": {name: {**asdict(usages[name]), "wall_s": walls.get(name, 0.0)}
                   for name in STAGE_NAMES},
         "skipped": skipped,
+        "catalog_reused_from": str(reuse_catalog) if reuse_catalog else None,
         "corpus_fingerprint": {doc.id: hashlib.sha256(texts[doc.id].encode()).hexdigest()
                                for doc in corpus.docs},
     }
@@ -260,12 +288,12 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
     return manifest
 
 
-def _detect_drift(old_profile, new_profile):
-    """Readable drift descriptions, and the subset of them (frontmatter values, candidate terms)
-    worth turning into glossary candidates. None for old_profile (nothing built yet) -> no drift."""
+def _detect_drift(old_profile, new_profile, min_doc_freq):
+    """Readable drift descriptions, new frontmatter values (defined directly), and new shared
+    terms (offered to triage). None for old_profile (nothing built yet) -> no drift."""
     if old_profile is None:
-        return [], []
-    flags, to_glossary = [], []
+        return [], [], []
+    flags, to_glossary, new_terms = [], [], []
 
     for pattern in sorted(set(new_profile["filename_patterns"]) - set(old_profile["filename_patterns"])):
         flags.append(f"new filename pattern: {pattern}")
@@ -281,11 +309,11 @@ def _detect_drift(old_profile, new_profile):
 
     old_terms = old_profile["candidate_terms"]
     for term in sorted(set(new_profile["candidate_terms"]) - set(old_terms)):
-        if new_profile["candidate_terms"][term] >= 2:
+        if new_profile["candidate_terms"][term] >= min_doc_freq:
             flags.append(f"new candidate term: {term}")
-            to_glossary.append(term)
+            new_terms.append(term)
 
-    return flags, to_glossary
+    return flags, to_glossary, new_terms
 
 
 def update(changes, cfg, llm, ledger, out=None):
@@ -353,9 +381,25 @@ def update(changes, cfg, llm, ledger, out=None):
                       phase="maintain", trigger="per_change")
         _write_jsonl(catalog_path, sorted(catalog_entries.values(), key=lambda e: e["doc_id"]))
 
-        flags, to_glossary = _detect_drift(old_profile, new_profile)
+        flags, to_glossary, new_terms = _detect_drift(old_profile, new_profile,
+                                                      cfg["guides"]["min_doc_freq"])
         if flags:
             summary["flagged_drift"][custodian] = flags
+
+        if new_terms:
+            start = time.monotonic()
+            contexts = term_contexts(new_terms, groups.get(custodian, []), texts,
+                                     cfg["guides"]["triage_context_chars"])
+            offered = [(t, new_profile["candidate_terms"][t], contexts[t]) for t in new_terms]
+            size = cfg["guides"]["triage_batch_size"]
+            batches = [(custodian, offered[i:i + size], llm) for i in range(0, len(offered), size)]
+            selected, batch_skipped, triage_usage = _run_batches(batches, run_triage_batch,
+                                                                 cfg["guides"]["workers"])
+            to_glossary += selected
+            skipped.extend({"stage": "glossary", "custodian": custodian, "item": term,
+                            "reason": r} for term, r in batch_skipped)
+            _log_stage(ledger, "update_triage", time.monotonic() - start, triage_usage.cost_usd,
+                      phase="maintain", trigger="per_change")
 
         if to_glossary:
             glossary_path = custodian_dir / "glossary.jsonl"
@@ -400,6 +444,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--reuse-catalog", help="earlier guides folder: keep its catalog entries and "
+                    "describe only the documents it lacks")
     args = ap.parse_args(argv)
 
     cfg = load_config()
@@ -414,7 +460,8 @@ def main(argv=None):
                  f"estimated_cost_usd={info['estimated_cost_usd']:.4f}")
         return
 
-    manifest = prepare(cfg, llm, ledger, out=args.out, dry_run=False)
+    manifest = prepare(cfg, llm, ledger, out=args.out, dry_run=False,
+                       reuse_catalog=args.reuse_catalog)
     print(f"wrote guides to {_out_root(cfg, args.out)} (generated_at={manifest['generated_at']})")
 
 

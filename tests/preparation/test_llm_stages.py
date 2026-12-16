@@ -7,6 +7,7 @@ from common.llm import LLM
 
 from preparation.llm_stages import (
     Usage, _extract_json, run_catalog_batch, run_corpus_guide, run_glossary_batch, run_survey,
+    run_triage_batch,
 )
 
 from .conftest import ScriptedBedrock, resp_text
@@ -178,3 +179,26 @@ def test_run_corpus_guide_falls_back_without_raising_when_model_returns_nothing_
     text, ok = run_corpus_guide({"reports": "## Domain overview\n\nText."}, llm, Usage())
     assert ok is False
     assert text.strip()
+
+
+def test_run_triage_batch_keeps_the_terms_the_model_selects_in_their_original_spelling(cfg):
+    response = json.dumps({"selected": ["QUARVEX", "Platform Ops Dept", "Invented"]})
+    fake = ScriptedBedrock([resp_text("Reasoning first. " + response)])
+    candidates = [("quarvex", 43, "the quarvex controller restarted"),
+                  ("Platform Ops Dept", 120, "department: Platform Ops Dept"),
+                  ("Walsh", 80, "Noah Walsh handled it")]
+
+    selected, skipped = run_triage_batch("reports", candidates, LLM(cfg, client=fake), Usage())
+
+    assert selected == ["quarvex", "Platform Ops Dept"]   # never a term that was not offered
+    assert skipped == []
+    prompt = fake.calls[0]["messages"][0]["content"][0]["text"]
+    assert "the quarvex controller restarted" in prompt and "43" in prompt
+
+
+def test_run_triage_batch_records_every_term_as_skipped_on_persistent_garbage(cfg):
+    fake = ScriptedBedrock([resp_text("garbage"), resp_text("garbage")])
+    selected, skipped = run_triage_batch("reports", [("quarvex", 3, "ctx")], LLM(cfg, client=fake),
+                                         Usage())
+    assert selected == []
+    assert skipped == [("quarvex", "unparseable triage output")]

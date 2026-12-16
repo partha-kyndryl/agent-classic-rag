@@ -1,4 +1,5 @@
-"""LLM-backed stages (H5): survey, glossary, catalog descriptions, corpus guide.
+"""LLM-backed stages (H5): survey, glossary triage and definitions, catalog descriptions, corpus
+guide.
 
 Every stage degrades gracefully: on bad or missing LLM output (after one retry), the item is
 skipped (and the caller records it in the manifest) rather than raising, except the corpus guide
@@ -69,19 +70,34 @@ def call_json(llm, model, prompt, system, purpose, usage, key, max_tokens=None):
 
 
 SURVEY_SYSTEM = [{"text": (
-    "You are surveying a document collection you have not worked with before, the way a new "
-    "domain owner would after half a day of reading samples, in order to publish an overview "
-    "card for people who will consult this collection later. Use only the sampled documents "
-    "and the profile statistics given; do not invent structure, fields, or entities not shown "
-    "there.\n"
+    "You own this document collection and publish it as a data product. Write the briefing you "
+    "would give a capable new colleague after half a day of reading it: someone who will answer "
+    "questions by searching and reading these documents (full-text search, reading whole "
+    "documents, filtering on metadata), and who cannot ask you anything. They only read; they "
+    "do not build indexes, databases or pipelines. Use only the sampled documents and profile "
+    "statistics given; do not invent structure, fields, or entities not shown there.\n"
     'Reply with JSON exactly in this form: {"sections": {"Domain overview": "...", '
     '"Information landscape": "...", "How documents are organised": "...", '
     '"Structural metadata": "...", "Consumption guide": "...", "Sample questions": "..."}, '
     '"significant_terms": ["..."]}\n'
     "Each value under \"sections\" is markdown body text for that section (do not repeat the "
-    "heading). \"Sample questions\" must list 4-5 example questions this data can answer, each "
-    "naming the document type that answers it. \"significant_terms\" lists notable terms, "
-    "acronyms, or names worth defining in a glossary."
+    "heading):\n"
+    "- Domain overview: what the collection is about, who writes it, and why it exists.\n"
+    "- Information landscape: what kinds of facts it records (which systems, teams, events, "
+    "decisions, measurements) and what it does not record.\n"
+    "- How documents are organised: document types, file naming, recurring sections and labels, "
+    "and what each typically contains.\n"
+    "- Structural metadata: each metadata field, what it means, how complete it is, and what it "
+    "lets the reader establish (for example who wrote a document, for which team, and when).\n"
+    "- Consumption guide: for the investigator. Explain what information is available here, "
+    "where in the documents to find it, when to consult this collection rather than another, "
+    "and how to interpret what is found: caveats such as missing fields, plans versus "
+    "completed work, the same thing named inconsistently, and how to attribute a mention to a "
+    "team, system or date.\n"
+    "- Sample questions: 4-6 questions this collection can answer, each saying where in the "
+    "documents the answer is found. Do not cite specific file names.\n"
+    "\"significant_terms\" lists the internal systems, projects, platforms, products, "
+    "components, teams, acronyms and organisational terms a newcomer would need explained."
 )}]
 
 
@@ -123,6 +139,36 @@ def run_survey(custodian, profile, sample_docs, texts, llm, cfg, usage):
         terms = []
     card = "\n\n".join(f"## {s}\n\n{sections[s]}" for s in CARD_SECTIONS)
     return card, terms, ok
+
+
+TRIAGE_SYSTEM = [{"text": (
+    "You own this document collection and are choosing which terms belong in its glossary: the "
+    "terms a capable newcomer investigating these documents would need explained to understand "
+    "what they read. Judge by meaning, using the example usage given, not by spelling or case. "
+    "Select internal systems, projects, platforms, products, components, clusters, services, "
+    "departments and teams, acronyms, and organisational terminology, including ordinary words "
+    "used here as a name or with an internal meaning. Leave out ordinary words used in their "
+    "everyday sense, widely known technology whose meaning is standard here, section headings, "
+    "and personal names (people are listed in the documents' own metadata).\n"
+    'Reply with JSON exactly in this form: {"selected": ["term", ...]}, copying each selected '
+    "term exactly as offered."
+)}]
+
+
+def run_triage_batch(custodian, candidates, llm, usage):
+    """candidates: [(term, doc_freq, example_context)]. Returns (selected, skipped): the offered
+    terms the model selected, in offered order and spelling, and [(term, reason)] when the batch
+    could not be judged."""
+    lines = [f"- {term} (docs: {n}): {context}" for term, n, context in candidates]
+    prompt = (f"Custodian: {custodian}\n\nCandidate terms ({len(candidates)}), each with the "
+              f"number of documents using it and an example usage:\n\n" + "\n".join(lines))
+    data, _ = call_json(llm, "answer", prompt, TRIAGE_SYSTEM, f"guides:triage:{custodian}", usage,
+                        "selected")
+    chosen = data.get("selected") if isinstance(data, dict) else None
+    if not isinstance(chosen, list):
+        return [], [(term, "unparseable triage output") for term, _, _ in candidates]
+    chosen = {t.strip().lower() for t in chosen if isinstance(t, str)}
+    return [term for term, _, _ in candidates if term.lower() in chosen], []
 
 
 GLOSSARY_SYSTEM = [{"text": (
@@ -226,11 +272,15 @@ def run_catalog_batch(custodian, docs, texts, llm, cfg, usage):
 
 
 CORPUS_GUIDE_SYSTEM = [{"text": (
-    "You have just read the overview cards for every custodian (document collection) in this "
-    "corpus. Write a short guide explaining what each custodian holds and how its document "
-    "types relate to the others', for someone about to investigate questions across all of "
-    "them. Use only the material in the cards given; do not invent collections or "
-    "relationships not shown there. Reply with markdown prose; no required structure."
+    "You have just read the briefing card each custodian (document collection owner) published "
+    "for their collection. Write the orientation briefing for a capable new investigator who "
+    "will answer questions across all of them by searching and reading documents; they only "
+    "read, and do not build indexes, databases or pipelines, or edit documents. Explain what "
+    "each collection holds, which kinds of question each is the place to start, how the same "
+    "systems, teams and people show up in each collection (in which fields or sections), and "
+    "how to combine collections to answer a question none answers alone. Use only the material "
+    "in the cards given; do not invent collections, fields or relationships not shown there. "
+    "Reply with markdown prose; no required structure."
 )}]
 
 

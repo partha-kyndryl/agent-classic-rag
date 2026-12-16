@@ -92,3 +92,24 @@ def test_update_writes_a_ledger_row_per_action(cfg, tmp_path):
     assert "update_glossary" in operations
     assert "update_card" in operations
     assert all(r["phase"] == "maintain" and r["trigger"] == "per_change" for r in rows)
+
+
+def test_update_offers_new_terms_to_triage_and_defines_only_those_it_selects(cfg, tmp_path):
+    out = tmp_path / "guides"
+    prepare(cfg, _llm(cfg), Ledger(cfg), out=out)
+    work = ROOT / cfg["paths"]["work_corpus"]
+    paths = ["reports/report_2027-02-05_Amber-Irwin_aaaaaaa1.md",
+             "reports/report_2027-02-12_Bo-Smith_bbbbbbb2.md"]
+    for path in paths:
+        (work / path).write_text((work / path).read_text() + "\nThe quarvex controller and the "
+                                 "weekly cadence both changed.\n")
+
+    def select_quarvex(text):
+        return json.dumps({"selected": ["quarvex"]})
+
+    summary = update([Change("modify", p) for p in paths], cfg,
+                     _llm(cfg, overrides={"triage": select_quarvex}), Ledger(cfg), out=out)
+
+    assert "quarvex" in summary["glossary_added"]
+    assert "cadence" not in summary["glossary_added"]
+    assert any("cadence" in flag for flag in summary["flagged_drift"]["reports"])
