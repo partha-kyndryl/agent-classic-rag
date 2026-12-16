@@ -14,6 +14,13 @@ H3:
   memory: working
   compact: true
   max_unproductive_rounds: 8
+H4:
+  skills: true
+  verify: true
+  memory: working
+  compact: true
+  max_unproductive_rounds: 8
+  reader: true
 
 # Shared investigation limits, enforced per question regardless of rung.
 limits:
