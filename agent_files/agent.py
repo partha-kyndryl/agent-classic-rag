@@ -213,14 +213,23 @@ def _record_read_paragraphs(text: str, read_paragraphs: dict) -> None:
 
 
 def _parse_reader_output(raw: str):
-    try:
-        data = json.loads(raw)
-        keep, leads = data.get("keep") or [], data.get("leads") or []
-        if not isinstance(keep, list) or not isinstance(leads, list):
-            return [], []
-        return keep, leads
-    except (ValueError, TypeError, AttributeError):
+    # gpt-oss often writes reasoning before the JSON: take the last object with a "keep" key.
+    decoder, data = json.JSONDecoder(), None
+    for i, ch in enumerate(raw or ""):
+        if ch != "{":
+            continue
+        try:
+            obj, _ = decoder.raw_decode(raw, i)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and "keep" in obj:
+            data = obj
+    if data is None:
         return [], []
+    keep, leads = data.get("keep") or [], data.get("leads") or []
+    if not isinstance(keep, list) or not isinstance(leads, list):
+        return [], []
+    return keep, leads
 
 
 def _run_reader(question_text, notebook, read_text, llm, ledger, system, trace):

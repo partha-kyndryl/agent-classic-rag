@@ -115,3 +115,9 @@ def test_h3_run_with_same_script_makes_no_reader_call(cfg):
 
     assert result["llm_calls"] == 3  # the script has no spare response for a reader call
     assert _reader_traces(result["trace"]) == []
+
+
+def test_reader_output_after_inline_reasoning_is_parsed():
+    raw = '<reasoning>p1 names the owner {not json}</reasoning>{"keep": [{"pointer": "doc#p1", "note": "owner"}], "leads": []}'
+    assert agent._parse_reader_output(raw) == ([{"pointer": "doc#p1", "note": "owner"}], [])
+    assert agent._parse_reader_output("no json here") == ([], [])
