@@ -1,6 +1,7 @@
 """The deterministic layer of the grep baseline: question analysis (spaCy), whole-corpus search
 (ripgrep), passages of +-N lines around every match (merged), and their rendering with the
 scorer's paragraph pointers. Nothing here calls an LLM."""
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -145,3 +146,65 @@ def passages(corpus: Path, terms: list, context: int, frontmatter: bool) -> list
         numbers = paragraph_numbers(lines)
         found += [Passage(rel.stem, rel.parts[0], lo, hi, lines, numbers) for lo, hi in merged]
     return found
+
+
+@lru_cache(maxsize=1)
+def _encoding(name="o200k_harmony"):
+    import tiktoken
+    return tiktoken.get_encoding(name)
+
+
+def count_tokens(text: str) -> int:
+    """Exact token count under gpt-oss's tokenizer (o200k_harmony)."""
+    return len(_encoding().encode(text, disallowed_special=()))
+
+
+WORD_RE = re.compile(r"\w+")
+
+
+def split_fields(text: str) -> dict:
+    """A document's BM25F fields: its frontmatter block, its markdown heading lines, the rest."""
+    lines = text.split("\n")
+    end = _frontmatter_end(lines) or 0
+    rest = lines[end:]
+    return {"frontmatter": "\n".join(lines[:end]),
+            "headings": "\n".join(l for l in rest if l.lstrip().startswith("#")),
+            "body": "\n".join(l for l in rest if not l.lstrip().startswith("#"))}
+
+
+def _field_index(corpus: str):
+    """Fields and lengths of every document, rebuilt whenever the corpus changes."""
+    paths = list(Path(corpus).rglob("*.md"))
+    return _field_index_at(corpus, len(paths), max((q.stat().st_mtime_ns for q in paths), default=0))
+
+
+@lru_cache(maxsize=2)
+def _field_index_at(corpus: str, n_files: int, latest_mtime: int):
+    docs = {}
+    for path in Path(corpus).rglob("*.md"):
+        fields = split_fields(path.read_text(errors="replace"))
+        docs[path.stem] = {f: (t.lower(), len(WORD_RE.findall(t))) for f, t in fields.items()}
+    avg = {}
+    for f in ("frontmatter", "headings", "body"):
+        lengths = [d[f][1] for d in docs.values() if d[f][1]]
+        avg[f] = sum(lengths) / len(lengths) if lengths else 1.0
+    return docs, avg
+
+
+def bm25f_scores(corpus: Path, terms: list, doc_ids: list, k1: float, b: float, weights: dict) -> dict:
+    """BM25F (Robertson & Zaragoza 2009, section 3.5) of each document for the query `terms`, with
+    corpus-wide statistics. A term matches as rg matches it: case-insensitive, whole word."""
+    docs, avg = _field_index(str(corpus))
+    n = len(docs)
+    scores = {d: 0.0 for d in doc_ids}
+    for term in terms:
+        rx = re.compile(r"(?<!\w)" + re.escape(term.lower()) + r"(?!\w)")
+        tf = {d: {f: len(rx.findall(text)) for f, (text, _) in fields.items()}
+              for d, fields in docs.items()}
+        df = sum(1 for counts in tf.values() if any(counts.values()))
+        idf = math.log(1 + (n - df + 0.5) / (df + 0.5))
+        for d in doc_ids:
+            pseudo = sum(weights[f] * tf[d][f] / (1 - b + b * docs[d][f][1] / avg[f])
+                         for f in weights if tf[d][f])
+            scores[d] += idf * pseudo / (k1 + pseudo)
+    return scores

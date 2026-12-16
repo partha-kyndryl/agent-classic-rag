@@ -9,6 +9,7 @@ dependencies = [
     "faiss-cpu",
     "rank-bm25",
     "mcp",
+    "tiktoken>=0.14",  # o200k_harmony, gpt-oss's tokenizer
     "spacy",  # plus model: python -m spacy download en_core_web_sm
     "pytest",
 ]

@@ -5,6 +5,9 @@ iteration. The LLM is used only to choose search terms (G1, G2) and to answer.
   G1: spaCy analysis -> LLM chooses terms -> rg -> passages -> LLM answer        (2 calls)
   G2: G1 + each matched file's frontmatter                                        (2 calls)
   G3: G2 with terms chosen deterministically (spaCy + corpus document frequency)  (1 call)
+  G3x: G3 with the overflow check on exact gpt-oss token counts                    (1 call)
+  G3.1: G3x, but evidence that overflows is ranked by document (BM25F) and the best-ranked
+        documents are sent whole, in G3's order, until the token budget is reached  (1 call)
 """
 import json
 import time
@@ -13,11 +16,13 @@ from common.corpus import ensure_work_corpus
 from common.prompts import ANSWER_RULES, parse_answer
 from common.records import CITATION_RE, AnswerRecord, trace_file
 
-from .search import analyse, deterministic_terms, passages
+from .search import analyse, bm25f_scores, count_tokens, deterministic_terms, passages
 
 RUNGS = {"G1": {"llm_terms": True, "frontmatter": False},
          "G2": {"llm_terms": True, "frontmatter": True},
-         "G3": {"llm_terms": False, "frontmatter": True}}
+         "G3": {"llm_terms": False, "frontmatter": True},
+         "G3x": {"llm_terms": False, "frontmatter": True, "exact": True},
+         "G3.1": {"llm_terms": False, "frontmatter": True, "exact": True, "rank": True}}
 
 TERMS_SYSTEM = [{"text": (
     "You turn a question into search terms for a case-insensitive, whole-word search (ripgrep) "
@@ -60,6 +65,46 @@ def _json_terms(text):
             if isinstance(obj, dict) and isinstance(obj.get("terms"), list):
                 found = [t.strip() for t in obj["terms"] if isinstance(t, str) and t.strip()]
     return found
+
+
+def _exact(prompt, settings):
+    """Bedrock's input-token count for one answer call: system + user text + chat framing."""
+    return count_tokens(ANSWER_RULES) + count_tokens(prompt) + settings["framing_tokens"]
+
+
+def _first_page(question, terms, found, corpus, settings, budget, trace):
+    """Rank the matched documents by BM25F and keep the best-ranked ones whole, stopping at the
+    first that does not fit. Kept passages are verbatim and in G3's order. None if none fits."""
+    by_doc = {}
+    for p in found:
+        by_doc.setdefault(p.doc_id, []).append(p)
+    bm = settings["bm25f"]
+    scores = bm25f_scores(corpus, terms, list(by_doc), bm["k1"], bm["b"], bm["weights"])
+    ranked = sorted(by_doc, key=lambda d: (-scores[d], d))
+    size = {d: count_tokens("\n\n".join(p.render() for p in by_doc[d])) + 1 for d in ranked}
+
+    def build(kept):
+        return (f"Question: {question.question}\n\nEvidence: passages from the {len(kept)} of "
+                f"{len(ranked)} corpus documents matching {json.dumps(terms)} that rank highest "
+                f"(BM25F) and fit the context window, with {settings['context_lines']} lines either "
+                "side. Each passage is headed by its document id and line range; [doc_id#pN] "
+                "marks where paragraph N of that document begins.\n\n"
+                + "\n\n".join(p.render() for p in found if p.doc_id in kept))
+
+    kept, used = [], _exact(build(()), settings)
+    for d in ranked:
+        if used + size[d] > budget:
+            break
+        kept.append(d)
+        used += size[d]
+    prompt = build(set(kept))
+    while kept and _exact(prompt, settings) > budget:  # token counts are not exactly additive
+        kept.pop()
+        prompt = build(set(kept))
+    trace.update(ranked=[[d, round(scores[d], 4)] for d in ranked], packed=kept,
+                 candidate_tokens=trace["input_tokens_exact"],
+                 input_tokens_exact=_exact(prompt, settings))
+    return prompt if kept else None
 
 
 def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
@@ -114,10 +159,16 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
                       f"matching {json.dumps(terms)}, with {settings['context_lines']} lines either "
                       "side. Each passage is headed by its document id and line range; "
                       "[doc_id#pN] marks where paragraph N of that document begins.\n\n" + evidence)
-            est = (len(prompt) + len(ANSWER_RULES)) // settings["chars_per_token"]
-            trace.update(evidence_chars=len(evidence), est_input_tokens=est)
+            trace["evidence_chars"] = len(evidence)
             budget = settings["context_tokens"] - settings["max_output_tokens"]
-            if est > budget:
+            if params.get("exact"):
+                est = trace["input_tokens_exact"] = _exact(prompt, settings)
+                if est > budget and params.get("rank"):
+                    prompt = _first_page(question, terms, found, corpus, settings, budget, trace)
+                    est = trace["input_tokens_exact"] if prompt else est
+            else:
+                est = trace["est_input_tokens"] = (len(prompt) + len(ANSWER_RULES)) // settings["chars_per_token"]
+            if est > budget or prompt is None:
                 error = f"context_overflow: ~{est} input tokens > {budget} available"
             else:
                 result = ask("answer", [{"text": ANSWER_RULES}], prompt, "grep:answer")
