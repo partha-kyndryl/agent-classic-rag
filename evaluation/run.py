@@ -9,7 +9,8 @@ from common.llm import LLM, BudgetExceeded
 from common.questions import load_questions
 from common.records import AnswerRecord, run_name, write_jsonl
 
-SYSTEM_MODULES = {"tyson": "classic_rag.system", "holyfield": "agent_files.system"}
+SYSTEM_MODULES = {"tyson": "classic_rag.system", "holyfield": "agent_files.system",
+                  "grep": "grep_rag.system"}
 
 
 def main(argv=None):
