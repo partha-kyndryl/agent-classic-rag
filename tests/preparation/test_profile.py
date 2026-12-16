@@ -4,7 +4,7 @@ from pathlib import Path
 from common.corpus import Doc
 
 from preparation.profile import (
-    build_profile, filename_pattern, glossary_candidates, low_cardinality_fields,
+    build_profile, direct_glossary_terms, filename_pattern, glossary_candidates, low_cardinality_fields,
     parse_frontmatter, stratified_sample, term_snippets,
 )
 
@@ -109,39 +109,40 @@ def test_term_snippets_caps_at_max_snippets_deterministically():
     assert hits == again
 
 
-def test_glossary_candidates_unions_top_terms_low_cardinality_values_survey_terms_and_acronyms():
+def test_glossary_candidates_offers_every_shared_term_ranked_by_frequency_with_no_top_n_cutoff():
     profile = {
-        "candidate_terms": {"Zeleneon": 2, "PostgreSQL": 1},
-        "frontmatter_fields": {"department": {"coverage": 2, "values": {"Platform Ops Dept": 1,
-                                                                        "Model Apps Group": 1}}},
+        "candidate_terms": {f"Term{i}": 1000 - i for i in range(900)} | {"Quarvex": 2, "Once": 1},
+        "frontmatter_fields": {},
         "acronym_expansions": {"ZIN": "Zeleneon Internal Network"},
     }
-    cfg = {"guides": {"glossary_terms": 150, "low_cardinality_max": 20}}
-    candidates = glossary_candidates(profile, ["RareWord"], cfg)
-    assert set(candidates) == {"Zeleneon", "PostgreSQL", "Platform Ops Dept", "Model Apps Group",
-                               "RareWord", "ZIN"}
+    cfg = {"guides": {"min_doc_freq": 2}}
+    candidates = glossary_candidates(profile, cfg)
+    assert candidates[:2] == ["Term0", "Term1"]
+    assert "Term899" in candidates and "Quarvex" in candidates and "ZIN" in candidates
+    assert "Once" not in candidates  # in one document only: not shared domain vocabulary
 
 
-def test_build_profile_drops_ordinary_capitalised_words_but_keeps_proper_nouns():
-    text = (
-        "## Next Steps\n\n"
-        "The team reviewed the next steps for Zeleneon today. "
-        "This is the next update about Zeleneon. "
-        "The migration steps come next.\n"
-    )
-    profile = build_profile("knowledge_base", [doc("d1", "knowledge_base")], {"d1": text})
-
-    assert "Zeleneon" in profile["candidate_terms"]
-    assert "Next" not in profile["candidate_terms"]
-    assert "Steps" not in profile["candidate_terms"]
+def test_direct_glossary_terms_are_frontmatter_values_and_survey_terms_whatever_their_frequency():
+    profile = {"candidate_terms": {},
+               "frontmatter_fields": {"department": {"coverage": 2, "values": {
+                   "Platform Ops Dept": 1, "Model Apps Group": 1}}},
+               "acronym_expansions": {}}
+    cfg = {"guides": {"low_cardinality_max": 20}}
+    assert direct_glossary_terms(profile, ["RareWord", "RareWord"], cfg) == \
+        ["Model Apps Group", "Platform Ops Dept", "RareWord"]
 
 
-def test_build_profile_keeps_digit_bearing_tokens_regardless_of_case():
-    text = "Site24x7 monitors uptime. site24x7 dashboards are shared across teams."
-    profile = build_profile("knowledge_base", [doc("d1", "knowledge_base")], {"d1": text})
+def test_build_profile_counts_terms_case_insensitively_under_their_most_common_spelling():
+    texts = {"d1": "Quarvex Cloud is up.", "d2": "the quarvex controller restarted",
+             "d3": "quarvex support ticket", "d4": "Site24x7 monitors uptime; site24x7 alerts."}
+    docs = [doc(d, "reports") for d in texts]
+    profile = build_profile("reports", docs, texts)
 
-    assert "Site24x7" in profile["candidate_terms"]
-    assert "site24x7" in profile["candidate_terms"]
+    assert profile["candidate_terms"]["quarvex"] == 3      # lowercase usage is not excluded
+    assert "Quarvex" not in profile["candidate_terms"]   # one entry, under the commonest spelling
+    assert profile["candidate_terms"]["Quarvex Cloud"] == 1
+    assert {profile["candidate_terms"].get("Site24x7"), profile["candidate_terms"].get("site24x7")} == {1, None}
+    assert not ({"Site24x7", "site24x7"} <= set(profile["candidate_terms"]))
 
 
 def test_build_profile_collects_capitalised_multiword_names():
@@ -162,10 +163,3 @@ def test_build_profile_generalises_a_filename_segment_with_many_distinct_values(
     profile = build_profile("reports", docs, texts)
 
     assert profile["filename_patterns"] == {"report_#-#-#_<var>_<hash>": 25}
-
-
-def test_glossary_candidates_deduplicates_preserving_first_occurrence():
-    profile = {"candidate_terms": {"Zeleneon": 1}, "frontmatter_fields": {},
-              "acronym_expansions": {}}
-    cfg = {"guides": {"glossary_terms": 150, "low_cardinality_max": 20}}
-    assert glossary_candidates(profile, ["Zeleneon", "Other"], cfg) == ["Zeleneon", "Other"]

@@ -62,7 +62,9 @@ guides:
   seed: 13
   sample_size: 40          # survey sample per custodian
   sample_doc_chars: 1500   # chars of each sampled doc sent to the survey
-  glossary_terms: 150      # top-N candidate terms (by document frequency) considered for the glossary
+  min_doc_freq: 2          # a term must appear in this many documents to be offered to triage
+  triage_batch_size: 250   # candidate terms judged per triage call (every candidate is judged)
+  triage_context_chars: 80 # chars either side of a term's first use, shown to triage
   glossary_batch_size: 10
   glossary_snippets: 4     # max sourced snippets sent per glossary term
   catalog_batch_size: 10

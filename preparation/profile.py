@@ -19,7 +19,6 @@ WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 PAREN_EXPANSION_RE = re.compile(
     r"\b([A-Z][A-Za-z0-9]+(?:[ -][A-Z][A-Za-z0-9]+){0,3})\s\(([A-Z][A-Z0-9]{1,7})\)")
 TOKEN_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*\b")
-SIMPLE_WORD_RE = re.compile(r"\b[A-Za-z]+\b")
 MULTIWORD_NAME_RE = re.compile(r"\b[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){1,3}\b")
 FILENAME_VAR_THRESHOLD = 20
 
@@ -59,36 +58,11 @@ def parse_frontmatter(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _case_tally(text: str, cap_counts: Counter, low_counts: Counter) -> None:
-    """Tallies, per lowercase word, how often it occurs Capitalised vs. all-lowercase in text."""
-    for token in SIMPLE_WORD_RE.findall(text):
-        if token.isupper():
-            continue
-        if token[:1].isupper() and token[1:].islower():
-            cap_counts[token.lower()] += 1
-        elif token.islower():
-            low_counts[token] += 1
-
-
-def _is_candidate_token(token: str, cap_counts: Counter, low_counts: Counter) -> bool:
-    if any(c.isdigit() for c in token):  # digit-bearing: candidate regardless of case
-        return True
-    if "-" in token and any(c.isupper() for c in token):
-        return True
-    if token.isupper() and len(token) >= 2:
-        return True
-    if re.search(r"[a-z0-9][A-Z]", token):  # internal caps: CamelCase
-        return True
-    if token[:1].isupper() and token[1:].islower() and len(token) >= 3:
-        # Ordinary words are capitalised at sentence/heading starts but appear lowercase
-        # mid-sentence; a genuine name rarely appears lowercase anywhere in the text.
-        key = token.lower()
-        return cap_counts.get(key, 0) > low_counts.get(key, 0)
-    return False
-
-
-def candidate_tokens(text: str, cap_counts: Counter, low_counts: Counter) -> set:
-    found = {t for t in TOKEN_RE.findall(text) if _is_candidate_token(t, cap_counts, low_counts)}
+def candidate_tokens(text: str) -> set:
+    """Every word-like token, capitalised multi-word name, and parenthesised acronym with its
+    expansion. Case is not used to exclude anything: which of these matter is a semantic
+    judgment, made later by the triage stage."""
+    found = {t for t in TOKEN_RE.findall(text) if len(t) >= 2}
     found.update(MULTIWORD_NAME_RE.findall(text))
     for full, acronym in PAREN_EXPANSION_RE.findall(text):
         found.add(full.strip())
@@ -118,12 +92,9 @@ def build_profile(custodian: str, docs: list, texts: dict) -> dict:
     headings = Counter()
     bold_labels = Counter()
     wikilink_count = 0
-    candidate_doc_freq = Counter()
+    candidate_doc_freq = Counter()   # lowercased term -> documents containing it in any case
+    spellings: dict = {}             # lowercased term -> Counter of its spellings
     expansions: dict = {}
-
-    cap_counts, low_counts = Counter(), Counter()
-    for doc in docs:
-        _case_tally(texts[doc.id], cap_counts, low_counts)
 
     for doc in docs:
         text = texts[doc.id]
@@ -141,8 +112,10 @@ def build_profile(custodian: str, docs: list, texts: dict) -> dict:
             bold_labels[label.strip()] += 1
         wikilink_count += len(WIKILINK_RE.findall(text))
 
-        for token in candidate_tokens(text, cap_counts, low_counts):
-            candidate_doc_freq[token] += 1
+        found = candidate_tokens(text)
+        for token in found:
+            spellings.setdefault(token.lower(), Counter())[token] += 1
+        candidate_doc_freq.update({token.lower() for token in found})
         expansions.update(acronym_expansions(text))
 
     filename_patterns = Counter(_generalise_filename_segments([filename_pattern(d.id) for d in docs]))
@@ -158,9 +131,13 @@ def build_profile(custodian: str, docs: list, texts: dict) -> dict:
         "headings": dict(headings.most_common(20)),
         "bold_labels": dict(bold_labels.most_common(20)),
         "wikilink_count": wikilink_count,
-        "candidate_terms": dict(candidate_doc_freq),
+        "candidate_terms": {_commonest(spellings[key]): n for key, n in candidate_doc_freq.items()},
         "acronym_expansions": expansions,
     }
+
+
+def _commonest(spellings: Counter) -> str:
+    return max(spellings, key=lambda form: (spellings[form], form))
 
 
 def low_cardinality_fields(profile: dict, max_values: int) -> dict:
@@ -218,24 +195,49 @@ def stratified_sample(docs: list, texts: dict, size: int, seed: int) -> list:
     return picked
 
 
-def glossary_candidates(profile: dict, survey_terms: list, cfg: dict) -> list:
-    """Candidate terms for the glossary: top candidate terms by document frequency, every value
-    of low-cardinality frontmatter fields, the survey's terms, and known acronyms. Deduplicated,
-    order preserved."""
-    guides_cfg = cfg["guides"]
-    ranked = sorted(profile["candidate_terms"].items(), key=lambda kv: (-kv[1], kv[0]))
-    candidates = [term for term, _ in ranked[: guides_cfg["glossary_terms"]]]
-    for values in low_cardinality_fields(profile, guides_cfg["low_cardinality_max"]).values():
-        candidates += values
-    candidates += list(survey_terms)
-    candidates += list(profile["acronym_expansions"])
-
+def _dedupe(terms: list) -> list:
     seen, out = set(), []
-    for term in candidates:
-        if term and term not in seen:
-            seen.add(term)
+    for term in terms:
+        if term and term.lower() not in seen:
+            seen.add(term.lower())
             out.append(term)
     return out
+
+
+def glossary_candidates(profile: dict, cfg: dict) -> list:
+    """Every term found in at least min_doc_freq documents, most frequent first, plus acronyms
+    seen with their expansion. All of them go to triage: frequency orders the work, it does not
+    decide what matters."""
+    ranked = sorted(profile["candidate_terms"].items(), key=lambda kv: (-kv[1], kv[0]))
+    shared = [term for term, n in ranked if n >= cfg["guides"]["min_doc_freq"]]
+    return _dedupe(shared + list(profile["acronym_expansions"]))
+
+
+def direct_glossary_terms(profile: dict, survey_terms: list, cfg: dict) -> list:
+    """Terms defined without triage: values of low-cardinality metadata fields (departments,
+    document types) and the terms the domain survey named as significant."""
+    values = [v for vs in low_cardinality_fields(profile, cfg["guides"]["low_cardinality_max"]).values()
+              for v in vs]
+    return _dedupe(values + list(survey_terms))
+
+
+def term_contexts(terms: list, docs: list, texts: dict, chars: int) -> dict:
+    """{term: a short excerpt around its first occurrence}, scanning documents in id order once."""
+    wanted = {t.lower(): t for t in terms}
+    contexts = {}
+    patterns = (TOKEN_RE, MULTIWORD_NAME_RE, PAREN_EXPANSION_RE)
+    for doc in sorted(docs, key=lambda d: d.id):
+        text = texts[doc.id]
+        for pattern in patterns:
+            for m in pattern.finditer(text):
+                key = m.group(1 if pattern is PAREN_EXPANSION_RE else 0).lower()
+                term = wanted.get(key)
+                if term is not None and term not in contexts:
+                    excerpt = text[max(0, m.start() - chars):m.end() + chars]
+                    contexts[term] = " ".join(excerpt.split())
+        if len(contexts) == len(wanted):
+            break
+    return {t: contexts.get(t, "") for t in terms}
 
 
 def term_snippets(term: str, docs: list, texts: dict, max_snippets: int, rng: random.Random) -> list:

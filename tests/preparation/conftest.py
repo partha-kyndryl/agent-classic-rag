@@ -145,6 +145,7 @@ class ScriptedBedrock:
 
 _POINTER_RE = re.compile(r"\[([\w.\-]+#p\d+)\]")
 _DOC_HEADER_RE = re.compile(r"^### (.+)$", re.MULTILINE)
+_TRIAGE_LINE_RE = re.compile(r"^- (.+?) \(docs: \d+\)", re.MULTILINE)
 
 
 def _classify_stage(system_text):
@@ -154,6 +155,8 @@ def _classify_stage(system_text):
         return "catalog"
     if '"entries"' in system_text:
         return "glossary"
+    if '"selected"' in system_text:
+        return "triage"
     return "corpus_guide"
 
 
@@ -174,6 +177,8 @@ def _default_response(stage, user_text):
                 "sources": pointers[:1],
             })
         return json.dumps({"entries": entries})
+    if stage == "triage":  # select every term offered: one "- term (docs: N): context" per line
+        return json.dumps({"selected": _TRIAGE_LINE_RE.findall(user_text)})
     if stage == "catalog":
         descriptions = {doc_id: f"Description of {doc_id}." for doc_id in _DOC_HEADER_RE.findall(user_text)}
         return json.dumps({"descriptions": descriptions})
@@ -182,9 +187,9 @@ def _default_response(stage, user_text):
 
 class SmartFakeBedrock:
     """Stands in for boto3 bedrock-runtime. Classifies each call by its system prompt (survey /
-    glossary / catalog / corpus_guide) and, unless a test supplies an override for that stage,
-    answers from the content of the user prompt it was actually given - so tests don't need to
-    predict exact candidate or batch counts."""
+    triage / glossary / catalog / corpus_guide) and, unless a test supplies an override for that
+    stage, answers from the content of the user prompt it was actually given - so tests don't need
+    to predict exact candidate or batch counts."""
 
     def __init__(self, overrides=None):
         self.calls = []
