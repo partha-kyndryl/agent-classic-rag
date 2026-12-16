@@ -123,7 +123,10 @@ def search(root: Path, pattern: str, max_results: int = 20, context_lines: int =
             results.append({"doc_id": doc_id, "paragraph": idx, "snippet": snippet})
 
     if compact:
-        return {"total_hits": total_hits, "hits": results}
+        response = {"total_hits": total_hits, "hits": results}
+        if total_hits > len(results):
+            response["hint"] = "narrow the pattern"
+        return response
     return results
 
 
@@ -195,7 +198,9 @@ def build_server(custodian: str, root: Path, compact: bool = False) -> MCPServer
         Returns up to max_results matches as {doc_id, paragraph, snippet}, where paragraph
         is the 0-based paragraph index and snippet includes context_lines lines of context
         around the matched line. In compact mode, returns {total_hits, hits: [...]} instead,
-        with snippet capped to 160 chars centred on the match (context_lines is ignored).
+        with snippet capped to 160 chars centred on the match (context_lines is ignored); if
+        total_hits exceeds the hits returned, a "hint": "narrow the pattern" field is added
+        instead of paging - narrow the pattern rather than raising max_results.
         Snippets are for discovery only, not evidence - read the document to confirm a match.
         """
         try:

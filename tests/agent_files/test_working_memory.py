@@ -59,6 +59,24 @@ def test_keep_requires_prior_read_then_forget_removes(cfg, coordinator):
     assert result["answer"] == "PostgreSQL"
 
 
+def test_keep_stores_the_read_paragraph_text_alongside_the_note(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: "[doc#p0] the verified paragraph text")
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__read_document", {"doc_id": "doc"}, tool_use_id="t1"),
+        resp_tool_use("keep", {"pointer": "doc#p0", "note": "why it matters"}, tool_use_id="t2"),
+        resp_text('{"answer": "a", "citations": ["doc#p0"]}'),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    # Round 3's rebuilt context must show the evidence text, not just the note.
+    round3_messages = fake.calls[2]["messages"]
+    context_text = round3_messages[0]["content"][0]["text"]
+    assert "doc#p0: why it matters | evidence: the verified paragraph text" in context_text
+
+
 def test_duplicate_call_is_not_executed(cfg):
     fake_coord = FakeCoordinator(result=lambda name, args: json.dumps(
         {"total_hits": 0, "hits": []}))
@@ -183,3 +201,89 @@ def test_trace_has_per_iteration_fields_for_h0_and_h3(cfg, coordinator):
     for t in _model_iterations(result3["trace"]):
         assert fields <= t.keys()
     assert result3["trace"][-1] == {"stop_reason": "answered"}
+
+
+def test_trace_keeps_full_tool_result_and_exact_messages_sent(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: json.dumps(
+        {"total_hits": 0, "hits": []}))
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__search", {"pattern": "postgres"}, tool_use_id="t1"),
+        resp_text("INSUFFICIENT_EVIDENCE"),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    tool_trace = next(t for t in result["trace"] if t.get("tool") == "kb__search")
+    assert tool_trace["result_text"] == json.dumps({"total_hits": 0, "hits": []})
+
+    model_iters = _model_iterations(result["trace"])
+    assert model_iters[1]["messages"] == fake.calls[1]["messages"]
+
+
+def test_answer_without_read_document_or_keep_is_flagged_ungrounded(cfg):
+    fake_coord = FakeCoordinator()
+    fake = ScriptedBedrock([
+        resp_text('{"answer": "PostgreSQL", "citations": ["kb_doc_a#p1"]}'),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    assert result["abstained"] is False
+    assert result["answer"] == "PostgreSQL"  # original response kept in the record for diagnosis
+    assert result["error"] is not None
+
+
+def test_citation_not_in_notebook_is_flagged_ungrounded(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: f"[{args.get('doc_id')}#p0] evidence")
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__read_document", {"doc_id": "doc"}, tool_use_id="t1"),
+        resp_tool_use("keep", {"pointer": "doc#p0", "note": "n"}, tool_use_id="t2"),
+        resp_text('{"answer": "a", "citations": ["doc#p9"]}'),  # never read or kept
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    assert result["abstained"] is False
+    assert result["error"] is not None
+
+
+def test_citation_to_forgotten_evidence_is_flagged_ungrounded(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: f"[{args.get('doc_id')}#p0] evidence")
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__read_document", {"doc_id": "doc_a"}, tool_use_id="t1"),
+        resp_tool_use("keep", {"pointer": "doc_a#p0", "note": "n"}, tool_use_id="t2"),
+        resp_tool_use("kb__read_document", {"doc_id": "doc_b"}, tool_use_id="t3"),
+        resp_tool_use("keep", {"pointer": "doc_b#p0", "note": "n2"}, tool_use_id="t4"),
+        resp_tool_use("forget", {"pointer": "doc_a#p0"}, tool_use_id="t5"),
+        # notebook is non-empty (doc_b#p0) but the citation is the forgotten pointer.
+        resp_text('{"answer": "a", "citations": ["doc_a#p0"]}'),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    assert result["abstained"] is False
+    assert result["error"] is not None
+
+
+def test_valid_kept_evidence_with_matching_citation_is_grounded(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: f"[{args.get('doc_id')}#p0] evidence")
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__read_document", {"doc_id": "doc"}, tool_use_id="t1"),
+        resp_tool_use("keep", {"pointer": "doc#p0", "note": "n"}, tool_use_id="t2"),
+        resp_text('{"answer": "a", "citations": ["doc#p0"]}'),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    assert result["abstained"] is False
+    assert result["error"] is None

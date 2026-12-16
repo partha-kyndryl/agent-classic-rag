@@ -27,7 +27,9 @@ INVESTIGATION_METHOD = """Investigation method:
 H3_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't just grep them):
 1. Call list_custodians() and identify which custodian(s) could hold relevant evidence.
 2. Use search() only to find candidate documents and paragraphs - snippets are never
-   evidence, only pointers to documents worth opening.
+   evidence, only pointers to documents worth opening. Prefer specific identifiers (names,
+   ids, dates, component names) over broad terms; a narrow pattern finds the right
+   paragraph faster than paging through a broad one.
 3. Open promising documents with read_document() and inspect the paragraphs around each
    match.
 4. Follow references you find (wikilinks, names, incident ids, other custodians) when the
@@ -35,7 +37,8 @@ H3_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't 
 5. keep(pointer, note) every paragraph, once read_document has shown you it bears on the
    question; forget(pointer) anything that turns out not to matter. Anything not kept is
    discarded at the end of this turn.
-6. Keep investigating while the notebook is insufficient to answer confidently.
+6. Stop investigating and answer as soon as the notebook supports a complete answer; don't
+   keep searching once it does.
 7. Answer only from the notebook, citing its pointers.
 8. Abstain (reply exactly INSUFFICIENT_EVIDENCE) when the notebook is not sufficient.
 """
@@ -56,7 +59,9 @@ H3_FORCED_FINAL_TEXT = ("Investigation budget exhausted. Answer now using only t
 NOTEBOOK_REMINDER = ("Reminder: only paragraphs you keep() survive to the next turn; any search or "
                       "read_document result you do not keep is discarded after this turn.")
 
-READ_POINTER_RE = re.compile(r"^\[([A-Za-z0-9_.\-]+#p\d+)\]")
+READ_POINTER_RE = re.compile(r"^\[([A-Za-z0-9_.\-]+#p\d+)\] ?(.*)$")
+MORE_MARKER_RE = re.compile(r"^\[more: ")
+EVIDENCE_CAP_CHARS = 600
 
 
 def _load_skill_spec() -> dict:
@@ -140,7 +145,8 @@ def _normalize_args(args: dict) -> str:
 def _notebook_text(notebook: OrderedDict) -> str:
     if not notebook:
         return "(empty)"
-    return "\n".join(f"{pointer}: {note}" for pointer, note in notebook.items())
+    return "\n".join(f"{pointer}: {entry['note']} | evidence: {entry['evidence']}"
+                      for pointer, entry in notebook.items())
 
 
 def _history_text(history: list) -> str:
@@ -155,13 +161,28 @@ def _h3_context_text(question_text: str, notebook: OrderedDict, history: list, f
     return "\n".join(parts)
 
 
-def _record_read_pointers(text: str, read_pointers: set) -> None:
-    # The coordinator joins each list item read_document returned into its own line of
-    # plain text (not a JSON array), so pointers are recovered line by line.
+def _record_read_paragraphs(text: str, read_paragraphs: dict) -> None:
+    # The coordinator joins each list item read_document returned into plain text (not a
+    # JSON array); a paragraph's own text may itself contain newlines, so each pointer's
+    # text runs until the next "[doc_id#pN]"/"[more: ...]" line or the end of the result.
+    pointer, buf = None, []
+
+    def flush():
+        if pointer is not None:
+            read_paragraphs[pointer] = "\n".join(buf).strip()
+
     for line in text.split("\n"):
+        if MORE_MARKER_RE.match(line):
+            flush()
+            pointer = None
+            continue
         m = READ_POINTER_RE.match(line)
         if m:
-            read_pointers.add(m.group(1))
+            flush()
+            pointer, buf = m.group(1), [m.group(2)]
+        elif pointer is not None:
+            buf.append(line)
+    flush()
 
 
 def _call_outcome(name: str, text: str) -> str:
@@ -175,6 +196,12 @@ def _call_outcome(name: str, text: str) -> str:
     elif name.endswith("__read_document"):
         return f"{len(text.splitlines())} paragraphs returned"
     return "ok"
+
+
+def _answer_is_grounded(citations: list, notebook: OrderedDict, abstained: bool) -> bool:
+    if abstained:
+        return True
+    return bool(notebook) and bool(citations) and all(c in notebook for c in citations)
 
 
 def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, system="holyfield"):
@@ -214,7 +241,8 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
 
         # Bedrock Converse rejects toolUse/toolResult blocks without toolConfig, so tools
         # stay on the request even once a limit is hit; FORCED_FINAL_TEXT asks it not to use them.
-        message_chars = len(json.dumps(messages))
+        messages_json = json.dumps(messages)
+        message_chars = len(messages_json)
         result = llm.converse("answer", messages, system=sys_prompt, tools=tools,
                                purpose=f"{system}:answer")
         llm_calls += 1
@@ -234,6 +262,7 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
             "output_tokens": result.output_tokens, "cumulative_input_tokens": input_tokens,
             "message_chars": message_chars, "notebook_size": 0,
             "tools_called": [tu["name"] for tu in tool_uses],
+            "messages": json.loads(messages_json),
         })
 
         if stop_reason != "tool_use" or not tool_uses:
@@ -268,7 +297,8 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
                 except Exception as e:
                     text, is_error = str(e), True
             read_chars += len(text)
-            trace.append({"tool": name, "args": args, "result_chars": len(text), "is_error": is_error})
+            trace.append({"tool": name, "args": args, "result_chars": len(text),
+                          "result_text": text, "is_error": is_error})
             result_blocks.append({"toolResult": {"toolUseId": tool_use_id, "content": [{"text": text}],
                                                   "status": "error" if is_error else "success"}})
         messages.append({"role": "user", "content": result_blocks})
@@ -303,7 +333,7 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
     max_unproductive = params["max_unproductive_rounds"]
 
     notebook = OrderedDict()
-    read_pointers = set()
+    read_paragraphs = {}
     history = []
     seen_signatures = {}
     unproductive_rounds = 0
@@ -343,7 +373,8 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
         if prev_tool_use is not None:
             messages.append({"role": "assistant", "content": [{"toolUse": tu} for tu in prev_tool_use]})
             messages.append({"role": "user", "content": prev_tool_results})
-        message_chars = len(json.dumps(messages))
+        messages_json = json.dumps(messages)
+        message_chars = len(messages_json)
 
         result = llm.converse("answer", messages, system=sys_prompt, tools=tools,
                                purpose=f"{system}:answer")
@@ -363,6 +394,7 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
             "output_tokens": result.output_tokens, "cumulative_input_tokens": input_tokens,
             "message_chars": message_chars, "notebook_size": len(notebook),
             "tools_called": [tu["name"] for tu in tool_uses],
+            "messages": json.loads(messages_json),
         })
 
         if stop_reason != "tool_use" or not tool_uses:
@@ -403,11 +435,14 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
                                        trigger="per_question")
                         elif name == "keep":
                             pointer = args.get("pointer")
-                            if pointer not in read_pointers:
+                            if pointer not in read_paragraphs:
                                 raise ValueError("read the document first")
                             if pointer not in notebook:
                                 round_had_new_keep = True
-                            notebook[pointer] = (args.get("note") or "")[:300]
+                            notebook[pointer] = {
+                                "note": (args.get("note") or "")[:300],
+                                "evidence": read_paragraphs[pointer][:EVIDENCE_CAP_CHARS],
+                            }
                             text = "kept"
                             ledger.log(system, "query", "keep", component="memory",
                                        trigger="per_question")
@@ -419,14 +454,15 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
                         else:
                             text = coordinator.call_tool(name, args)
                             if name.endswith("__read_document"):
-                                _record_read_pointers(text, read_pointers)
+                                _record_read_paragraphs(text, read_paragraphs)
                         is_error = False
                     except Exception as e:
                         text, is_error = str(e), True
                     outcome = f"error: {text}" if is_error else _call_outcome(name, text)
             read_chars += len(text)
             history.append(f"#{k} {name} {json.dumps(args, sort_keys=True)} → {outcome}")
-            trace.append({"tool": name, "args": args, "result_chars": len(text), "is_error": is_error})
+            trace.append({"tool": name, "args": args, "result_chars": len(text),
+                          "result_text": text, "is_error": is_error})
             result_blocks.append({"toolResult": {"toolUseId": tool_use_id, "content": [{"text": text}],
                                                   "status": "error" if is_error else "success"}})
 
@@ -434,11 +470,16 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
         prev_tool_use, prev_tool_results = tool_uses, result_blocks
 
     answer, citations, abstained = parse_answer(final_text)
+    error = None
+    if not _answer_is_grounded(citations, notebook, abstained):
+        error = "ungrounded answer: citations not supported by retained evidence"
+        trace.append({"grounding_error": error, "raw_answer": final_text, "raw_citations": citations})
     trace.append({"stop_reason": outcome_reason})
     return {
         "answer": answer,
         "citations": citations,
         "abstained": abstained,
+        "error": error,
         "llm_calls": llm_calls,
         "tool_calls": tool_calls,
         "input_tokens": input_tokens,

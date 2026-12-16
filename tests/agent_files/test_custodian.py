@@ -71,9 +71,17 @@ def test_compact_search_caps_hits_but_reports_total_and_short_snippets(tmp_path)
 
     assert compact["total_hits"] == 15
     assert len(compact["hits"]) == 10
+    assert compact["hint"] == "narrow the pattern"
     for hit in compact["hits"]:
         assert len(hit["snippet"]) <= 160
         assert "needle" in hit["snippet"]
+
+
+def test_compact_search_has_no_hint_when_every_hit_is_returned(mini_corpus):
+    kb_root = mini_corpus / "knowledge_base"
+    compact = search(kb_root, "postgres", compact=True)
+    assert compact["total_hits"] == len(compact["hits"])
+    assert "hint" not in compact
 
 
 def test_compact_server_declares_a_max_results_default_of_10(mini_corpus):

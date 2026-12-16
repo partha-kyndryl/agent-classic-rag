@@ -63,5 +63,5 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
         llm_calls=result["llm_calls"], tool_calls=result["tool_calls"],
         input_tokens=result["input_tokens"], output_tokens=result["output_tokens"],
         cost_usd=result["cost_usd"], latency_s=result["latency_s"], model=cfg["models"]["answer"],
-        error=None, trace_path=str(trace_path.relative_to(ROOT)),
+        error=result.get("error"), trace_path=str(trace_path.relative_to(ROOT)),
     )
