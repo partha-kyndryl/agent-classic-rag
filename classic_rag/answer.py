@@ -9,6 +9,7 @@ from classic_rag.retrieve import (
 )
 from common.config import ROOT
 from common.corpus import Corpus, ensure_work_corpus, paragraphs
+from common.guides import load_guides
 from common.prompts import ANSWER_RULES, parse_answer
 from common.records import AnswerRecord, CITATION_RE, trace_file
 
@@ -72,8 +73,12 @@ def retrieve(query, cfg, settings, index, path, llm, ledger, usage, trace):
     return candidates[:settings.top_k]
 
 
-def evidence_block(doc_id, custodian, parts):
-    lines = [f"--- {doc_id} ({custodian}) ---"]
+def evidence_block(doc_id, custodian, parts, catalog=None):
+    lines = []
+    if catalog is not None:
+        fields = ", ".join(f"{k}: {v}" for k, v in catalog.fields.items())
+        lines.append(f"[{doc_id}] {catalog.description}" + (f" ({fields})" if fields else ""))
+    lines.append(f"--- {doc_id} ({custodian}) ---")
     lines.extend(f"[{doc_id}#p{number}] {text}" for number, text in parts)
     return "\n".join(lines)
 
@@ -96,6 +101,29 @@ def parent_evidence(corpus, doc_ids, token_limit):
             break
         blocks.append("".join(lines))
     return "\n\n".join(blocks)
+
+
+def glossary_block(entries):
+    return "\n".join(f"{e.term}: {e.definition}" for e in entries)
+
+
+def guide_briefing(guides):
+    cards = "\n\n".join(guides.cards[c] for c in sorted(guides.cards))
+    return f"{guides.corpus_guide}\n\n{cards}"
+
+
+def rewrite_queries(question, guides, entries, limit, llm, ledger, usage):
+    prompt = (
+        f"Rewrite the question into at most {limit} search queries that use the collections' own "
+        "vocabulary, drawing on the corpus guide and glossary below. "
+        "Return only a JSON array of strings.\n\n"
+        f"Corpus guide:\n{guides.corpus_guide}\n\nGlossary:\n{glossary_block(entries)}\n\n"
+        f"Question: {question}"
+    )
+    result = usage.ask(llm, ledger, "answer", "rewrite_queries", prompt)
+    queries = dict.fromkeys(query.strip() for query in json_list(result.text)
+                            if isinstance(query, str) and query.strip())
+    return list(queries)[:limit]
 
 
 def subqueries(question, limit, llm, ledger, usage):
@@ -121,9 +149,17 @@ def run_answer(question, rung, cfg, llm, ledger):
         with query_op(ledger, "load_index", "index", snapshot):
             stat = snapshot.stat()
             index = load_index(snapshot, stat.st_ino, stat.st_mtime_ns)
+        guides = load_guides(ROOT / cfg["guides"]["out"], sorted(set(cfg["custodians"].values()))) \
+            if settings.guides else None
+        entries = guides.glossary_for(question.question) if settings.guides else []
         queries = [question.question]
         if settings.decompose:
             queries = subqueries(question.question, settings.max_subqueries, llm, ledger, usage)
+        elif settings.guides:
+            rewrites = rewrite_queries(
+                question.question, guides, entries, settings.max_subqueries, llm, ledger, usage)
+            trace["rewrites"] = rewrites
+            queries = list(dict.fromkeys([question.question, *rewrites]))
         trace["sub_queries"] = queries
         rankings = []
         for query in queries:
@@ -144,13 +180,22 @@ def run_answer(question, rung, cfg, llm, ledger):
                 evidence = parent_evidence(corpus, selected, settings.evidence_tokens)
         else:
             evidence = "\n\n".join(
-                evidence_block(chunk.doc_id, chunk.custodian, chunk.parts)
+                evidence_block(chunk.doc_id, chunk.custodian, chunk.parts,
+                               guides.catalog.get(chunk.doc_id) if settings.guides else None)
                 for chunk in (index.chunks[key] for key in selected)
             )
 
-        prompt = f"Question: {question.question}\n\nEvidence:\n{evidence}"
-        trace["final_prompt"] = {"system": ANSWER_RULES, "user": prompt}
-        result = usage.ask(llm, ledger, "answer", "answer_llm", prompt, system=[{"text": ANSWER_RULES}])
+        if settings.guides:
+            system_text = f"{ANSWER_RULES}\n\n{guide_briefing(guides)}"
+            prompt = (f"Question: {question.question}\n\n"
+                     f"Glossary:\n{glossary_block(entries)}\n\nEvidence:\n{evidence}")
+            trace["glossary_entries"] = [e.term for e in entries]
+            trace["briefing_chars"] = len(system_text)
+        else:
+            system_text = ANSWER_RULES
+            prompt = f"Question: {question.question}\n\nEvidence:\n{evidence}"
+        trace["final_prompt"] = {"system": system_text, "user": prompt}
+        result = usage.ask(llm, ledger, "answer", "answer_llm", prompt, system=[{"text": system_text}])
         trace.update(raw_response=result.raw, response_text=result.text)
         try:
             answer, citations, abstained = parse_answer(result.text)

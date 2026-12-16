@@ -35,6 +35,7 @@ class Rung:
     contextual: bool = False
     parents: bool = False
     decompose: bool = False
+    guides: bool = False
     workers: int = 8
 
 

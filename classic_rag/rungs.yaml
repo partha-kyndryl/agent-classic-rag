@@ -13,5 +13,6 @@ rungs:
   R1: {index_name: hybrid, bm25: true}
   R2: {index_name: hybrid, bm25: true, rerank: true}
   R3: {index_name: contextual, bm25: true, rerank: true, contextual: true}
+  R3G: {index_name: contextual, bm25: true, rerank: true, contextual: true, guides: true}
   R4: {index_name: contextual, bm25: true, rerank: true, contextual: true, parents: true}
   R5: {index_name: contextual, bm25: true, rerank: true, contextual: true, parents: true, decompose: true}
