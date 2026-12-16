@@ -7,3 +7,5 @@ indexes/
 runs/
 .DS_Store
 *.egg-info/
+data/holdout_questions.json
+data/author_*

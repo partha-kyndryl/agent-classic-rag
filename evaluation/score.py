@@ -36,6 +36,8 @@ class Score:
     bucket: str
     correct: int
     partial: float
+    set_precision: float | None
+    set_recall: float | None
     abstained: int
     errored: int
     abstained_wrongly: int
@@ -167,6 +169,7 @@ def score_record(record: AnswerRecord, packet: dict, *, tier: str, bucket: str,
                  paragraph_count: Callable[[str], int], judge: JudgeFact) -> Score:
     unanswerable = packet["answer_status"] == "unanswerable"
     judged = False
+    precision = recall = None
     if record.error:
         correct = False
         credit = 0.0
@@ -199,7 +202,8 @@ def score_record(record: AnswerRecord, packet: dict, *, tier: str, bucket: str,
     return Score(
         system=record.system, rung=record.rung, split=record.split,
         question_id=record.question_id, tier=tier, bucket=bucket,
-        correct=int(correct), partial=credit, abstained=int(record.abstained),
+        correct=int(correct), partial=credit, set_precision=precision, set_recall=recall,
+        abstained=int(record.abstained),
         errored=int(bool(record.error)),
         abstained_wrongly=int(record.abstained and not unanswerable),
         confident_wrong=int(not correct and not record.abstained and not record.error),
@@ -218,10 +222,11 @@ def load_packets(path: Path) -> dict[str, dict]:
 
 
 def score_results(records: Iterable[AnswerRecord], cfg: dict, judge: JudgeFact,
-                  *, corpus_root: Path | None = None) -> list[Score]:
+                  *, corpus_root: Path | None = None, questions_path=None,
+                  packets_path=None) -> list[Score]:
     paths = cfg["paths"]
-    packets = load_packets(ROOT / paths["entlore"] / "golden_packets.jsonl")
-    metadata = {q.id: (q.tier, q.bucket) for q in load_questions(cfg)}
+    packets = load_packets(packets_path or (ROOT / paths["entlore"] / "golden_packets.jsonl"))
+    metadata = {q.id: (q.tier, q.bucket) for q in load_questions(cfg, path=questions_path)}
     source = Corpus(ROOT / paths["source_corpus"])
     corpus = Corpus(corpus_root or ROOT / paths["source_corpus"])
     doc_ids = {doc.id for doc in corpus.docs}
@@ -273,8 +278,8 @@ def _summary_table(scores: Iterable[Score], dimension: str | None = None) -> lis
     if dimension:
         columns.append(dimension.capitalize())
     columns.extend([
-        "n", "Correct", "Correct %", "Mean partial", "Abstained", "Errored", "Abstained wrongly",
-        "Confident wrong", "Mean evidence recall (doc)", "Mean evidence recall (para)",
+        "n", "Correct", "Correct %", "Mean partial", "Mean set precision", "Mean set recall",
+        "Abstained", "Errored", "Abstained wrongly", "Confident wrong", "Mean evidence recall (doc)", "Mean evidence recall (para)",
         "Mean citation validity", "Mean citation gold overlap (lower bound)", "Total cost (USD)",
         "Cost per correct answer (USD)", "Median latency (s)", "P90 latency (s)",
     ])
@@ -288,6 +293,10 @@ def _summary_table(scores: Iterable[Score], dimension: str | None = None) -> lis
         values = [
             *key, str(n), str(correct), f"{correct / n:.1%}",
             f"{mean(score.partial for score in group):.3f}",
+            f"{mean([score.set_precision for score in group if score.set_precision is not None]):.3f}"
+            if any(score.set_precision is not None for score in group) else "—",
+            f"{mean([score.set_recall for score in group if score.set_recall is not None]):.3f}"
+            if any(score.set_recall is not None for score in group) else "—",
             str(sum(score.abstained for score in group)),
             str(sum(score.errored for score in group)),
             str(sum(score.abstained_wrongly for score in group)),
@@ -316,12 +325,16 @@ def main(argv=None):
     parser.add_argument("--results", type=Path, nargs="+", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--questions", type=Path)
+    parser.add_argument("--packets", type=Path)
+    parser.add_argument("--split")
     args = parser.parse_args(argv)
 
     cfg = load_config()
     judge = Judge(LLM(cfg))
-    records = (record for path in args.results for record in read_jsonl(path))
-    scores = score_results(records, cfg, judge)
+    records = (record for path in args.results for record in read_jsonl(path)
+               if args.split is None or record.split == args.split)
+    scores = score_results(records, cfg, judge, questions_path=args.questions, packets_path=args.packets)
     write_scores(args.out, scores)
     write_summary(args.summary, scores, judge.spend_usd)
 
