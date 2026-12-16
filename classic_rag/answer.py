@@ -10,7 +10,7 @@ from classic_rag.retrieve import (
 from common.config import ROOT
 from common.corpus import Corpus, ensure_work_corpus, paragraphs
 from common.prompts import ANSWER_RULES, parse_answer
-from common.records import AnswerRecord, CITATION_RE
+from common.records import AnswerRecord, CITATION_RE, trace_file
 
 
 @dataclass
@@ -112,7 +112,7 @@ def subqueries(question, limit, llm, ledger, usage):
 
 def run_answer(question, rung, cfg, llm, ledger):
     start = time.monotonic()
-    path = ROOT / cfg["paths"]["runs"] / "traces" / "tyson" / rung / f"{question.id}.json"
+    path = trace_file(cfg, "tyson", rung, question.id)
     usage = Usage()
     trace = {"sub_queries": [], "retrieval": [], "final_prompt": None, "raw_response": None}
     try:

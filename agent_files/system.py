@@ -11,7 +11,7 @@ import yaml
 
 from common.config import ROOT
 from common.corpus import ensure_work_corpus
-from common.records import AnswerRecord
+from common.records import AnswerRecord, trace_file
 
 from . import agent
 from .coordinator import Coordinator
@@ -53,8 +53,7 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
     finally:
         coordinator.stop()
 
-    trace_path = ROOT / cfg["paths"]["runs"] / "traces/holyfield" / rung / f"{question.id}.json"
-    trace_path.parent.mkdir(parents=True, exist_ok=True)
+    trace_path = trace_file(cfg, "holyfield", rung, question.id)
     trace_path.write_text(json.dumps(result["trace"], default=str))
 
     return AnswerRecord(

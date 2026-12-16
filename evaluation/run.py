@@ -1,11 +1,12 @@
 import argparse
 import importlib
+from pathlib import Path
 
 from common.config import load_config
 from common.ledger import Ledger
 from common.llm import LLM, BudgetExceeded
 from common.questions import load_questions
-from common.records import AnswerRecord, write_jsonl
+from common.records import AnswerRecord, run_name, write_jsonl
 
 SYSTEM_MODULES = {"tyson": "classic_rag.system", "holyfield": "agent_files.system"}
 
@@ -26,6 +27,7 @@ def main(argv=None):
     system = importlib.import_module(module_name)
 
     cfg = load_config()
+    cfg["run_name"] = run_name(Path(args.out).stem)
     ledger = Ledger(cfg)
     llm = LLM(cfg)
 
