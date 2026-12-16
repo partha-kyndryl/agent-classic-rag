@@ -14,7 +14,7 @@ from common.corpus import ensure_work_corpus
 from common.ledger import Ledger
 from common.llm import LLM
 from common.questions import load_questions
-from common.records import AnswerRecord
+from common.records import AnswerRecord, run_name
 from evaluation.run import SYSTEM_MODULES
 
 
@@ -93,6 +93,8 @@ def run_mutation(mutation, questions, work_root, source_root, system, system_nam
     source_hash_before = _sha256(source_file) if source_file.exists() else None
     question = questions[mutation["question_id"]]
 
+    run = cfg.setdefault("run_name", rung)
+    cfg["run_name"] = f"{run}/{mutation['id']}-before"
     before = system.answer(question, rung, cfg, llm, ledger)
 
     change = apply_change(work_root, mutation)
@@ -105,7 +107,9 @@ def run_mutation(mutation, questions, work_root, source_root, system, system_nam
     new_rows = _ledger_rows(ledger_path)[len(rows_before):]
     sync_cost_usd = sum(r["cost_usd"] for r in new_rows)
 
+    cfg["run_name"] = f"{run}/{mutation['id']}-after"
     after = system.answer(question, rung, cfg, llm, ledger)
+    cfg["run_name"] = run
     answer = after.answer
     after_text = answer if isinstance(answer, str) else json.dumps(answer) if answer is not None else ""
     after_lower = after_text.lower()
@@ -156,6 +160,7 @@ def main(argv=None):
     system_name = args.system or args.system_module
 
     cfg = load_config()
+    cfg["run_name"] = run_name(Path(args.out).stem)
     ledger = Ledger(cfg)
     llm = LLM(cfg)
 

@@ -173,3 +173,34 @@ def test_fresh_ok_handles_list_answer(cfg, mini_corpus, tmp_path, monkeypatch):
     rows = [json.loads(line) for line in out_path.read_text().splitlines()]
     assert rows[0]["fresh_ok"] is True
     assert rows[0]["after"]["answer"] == ["MySQL", "Ann"]
+
+
+def test_before_and_after_traces_are_kept_separately(cfg, tmp_path, monkeypatch):
+    from common.records import trace_file
+
+    monkeypatch.setattr(freshness, "load_config", lambda: cfg)
+    name = _register_fake_system("fake_fresh_traces")
+    fake = sys.modules[name]
+    echo = fake.answer
+
+    def answer(question, rung, cfg, llm, ledger):
+        record = echo(question, rung, cfg, llm, ledger)
+        path = trace_file(cfg, "tyson", rung, question.id)
+        path.write_text(record.answer)
+        record.trace_path = str(path)
+        return record
+
+    fake.answer = answer
+    mutations = [{"id": "m1", "kind": "modify", "question_id": "q1",
+                  "path": "knowledge_base/kb_doc_a.md", "old": "Uses PostgreSQL.",
+                  "new": "Uses MySQL."}]
+    (tmp_path / "m.yaml").write_text(yaml.safe_dump(mutations))
+    out = tmp_path / "fresh_fake_F0.jsonl"
+
+    freshness.main(["--system-module", name, "--rung", "F0", "--mutations", str(tmp_path / "m.yaml"),
+                    "--out", str(out)])
+
+    row = json.loads(out.read_text().splitlines()[0])
+    before, after = row["before"]["trace_path"], row["after"]["trace_path"]
+    assert before != after
+    assert "PostgreSQL" in open(before).read() and "MySQL" in open(after).read()
