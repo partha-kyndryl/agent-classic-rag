@@ -74,3 +74,11 @@ guides:
   low_cardinality_max: 20
   max_output_tokens: 32000 # gpt-oss reasoning counts as output; 16000 still truncated long answers
   workers: 8               # concurrent LLM calls per batch stage (glossary, catalog)
+
+# Grep baseline (G1-G3): whole-corpus ripgrep, +-N lines per match, one answer call.
+grep:
+  context_lines: 5
+  max_df: 0.05             # G3: a term in more than 5% of documents does not narrow the search
+  context_tokens: 128000   # gpt-oss-120b context window; evidence beyond it is reported, not cut
+  max_output_tokens: 16000 # gpt-oss reasoning counts as output
+  chars_per_token: 4       # conservative estimate used for the overflow check

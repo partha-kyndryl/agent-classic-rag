@@ -9,6 +9,7 @@ dependencies = [
     "faiss-cpu",
     "rank-bm25",
     "mcp",
+    "spacy",  # plus model: python -m spacy download en_core_web_sm
     "pytest",
 ]
 
