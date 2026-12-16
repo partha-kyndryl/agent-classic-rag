@@ -41,9 +41,12 @@ class LLM:
     def client(self):
         if self._client is None:
             import boto3
+            from botocore.config import Config
 
             session = boto3.Session(profile_name=self.cfg["aws"]["profile"])
-            self._client = session.client("bedrock-runtime", region_name=self.cfg["aws"]["region"])
+            self._client = session.client(
+                "bedrock-runtime", region_name=self.cfg["aws"]["region"],
+                config=Config(read_timeout=self.cfg["aws"]["read_timeout_s"]))
         return self._client
 
     def _resolve(self, model: str) -> str:

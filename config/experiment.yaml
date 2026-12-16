@@ -2,6 +2,7 @@
 aws:
   profile: kdadmin
   region: us-west-2
+  read_timeout_s: 600   # gpt-oss reasoning makes long outputs; botocore's default is 60 s
 
 # Allowance: OpenAI models on Bedrock + Titan v2 embeddings. Nothing else.
 models:
