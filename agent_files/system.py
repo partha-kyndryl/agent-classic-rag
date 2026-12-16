@@ -12,6 +12,7 @@ import yaml
 from common.config import ROOT
 from common.corpus import ensure_work_corpus
 from common.records import AnswerRecord, trace_file
+from common.guides import load_guides
 
 from . import agent
 from .coordinator import Coordinator
@@ -46,10 +47,14 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
     params, limits = _rung_params(rung)
     work = ensure_work_corpus(cfg)
 
-    coordinator = Coordinator(cfg, work, ledger, compact=params.get("compact", False))
+    guides = (load_guides(ROOT / cfg["guides"]["out"], sorted(set(cfg["custodians"].values())))
+              if params.get("guides") else None)
+    coordinator = Coordinator(cfg, work, ledger, compact=params.get("compact", False),
+                              catalog=params.get("catalog", False))
     coordinator.start()
     try:
-        result = agent.run(question.question, params, limits, llm, coordinator, SKILLS_DIR, ledger)
+        result = agent.run(question.question, params, limits, llm, coordinator, SKILLS_DIR, ledger,
+                           guides=guides)
     finally:
         coordinator.stop()
 

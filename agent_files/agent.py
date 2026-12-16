@@ -12,6 +12,7 @@ import time
 from collections import OrderedDict
 
 from common.prompts import ANSWER_RULES, parse_answer
+from common.guides import Guides, GlossaryEntry
 
 INVESTIGATION_METHOD = """Investigation method:
 1. Interpret the question.
@@ -63,6 +64,10 @@ H4_INVESTIGATION_METHOD = """Investigation method (investigate documents, don't 
 8. Abstain (reply exactly INSUFFICIENT_EVIDENCE) when the notebook is not sufficient.
 """
 
+H5_INVESTIGATION_METHOD = H4_INVESTIGATION_METHOD.replace(
+    "1. Call list_custodians() and identify which custodian(s) could hold relevant evidence.",
+    "1. Use the organisational briefing to decide which collections, sections and metadata fields hold the evidence.")
+
 READER_INSTRUCTIONS = ('Decide which paragraphs from the read result directly bear on the question. '
                         'Reply with JSON only: {"keep": [{"pointer": "doc_id#pN", "note": "<why, '
                         '<=300 chars>"}], "leads": ["<reference to follow>"]}. Keep only paragraphs '
@@ -87,7 +92,29 @@ NOTEBOOK_REMINDER = ("Reminder: only paragraphs you keep() survive to the next t
 READ_POINTER_RE = re.compile(r"^\[([A-Za-z0-9_.\-]+#p\d+)\] ?(.*)$")
 MORE_MARKER_RE = re.compile(r"^\[more: ")
 EVIDENCE_CAP_CHARS = 600
-ORIENTATION_TOOLS = {"list_custodians", "load_skill", "forget"}
+ORIENTATION_TOOLS = {"list_custodians", "load_skill", "forget", "lookup_glossary"}
+
+
+def _lookup_glossary_spec():
+    return {"toolSpec": {"name": "lookup_glossary",
+                         "description": "Look up a domain term in the organisational glossary.",
+                         "inputSchema": {"json": {"type": "object", "properties": {
+                             "term": {"type": "string"}}, "required": ["term"]}}}}
+
+
+def _glossary_line(entry):
+    aliases = f" (aka {', '.join(entry.aliases)})" if entry.aliases else ""
+    pointers = ", ".join(entry.sources)
+    return (f"{entry.term}{aliases} — {entry.kind}. {entry.definition} [{entry.status}] "
+            f"({entry.custodian}; src: {pointers})")
+
+
+def _h5_system_prompt(guides):
+    briefing = ["Organisational briefing", guides.corpus_guide]
+    for custodian in sorted(guides.cards):
+        briefing.extend([f"Custodian: {custodian}", guides.cards[custodian]])
+    return [{"text": "\n\n".join([ANSWER_RULES, H5_INVESTIGATION_METHOD, VERIFY_NOTE,
+                                     *briefing])}]
 
 
 def _load_skill_spec() -> dict:
@@ -180,9 +207,12 @@ def _history_text(history: list) -> str:
     return "\n".join(history) if history else "(empty)"
 
 
-def _h3_context_text(question_text: str, notebook: OrderedDict, history: list, forced: bool) -> str:
+def _h3_context_text(question_text: str, notebook: OrderedDict, history: list, forced: bool,
+                     glossary_lines=None) -> str:
     parts = [question_text, "", "Notebook:", _notebook_text(notebook), "", "Search history:",
              _history_text(history), "", NOTEBOOK_REMINDER]
+    if glossary_lines:
+        parts += ["", "Glossary looked up:", *glossary_lines]
     if forced:
         parts += ["", H3_FORCED_FINAL_TEXT]
     return "\n".join(parts)
@@ -281,10 +311,11 @@ def _call_outcome(name: str, text: str) -> str:
     return "ok"
 
 
-def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, system="holyfield"):
+def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, system="holyfield",
+        guides=None):
     if params.get("memory") == "working":
         return _run_working_memory(question_text, params, limits, llm, coordinator, skills_dir,
-                                    ledger, system)
+                                    ledger, system, guides)
 
     skill_names = sorted(p.stem for p in skills_dir.glob("*.md")) if params["skills"] else []
 
@@ -399,19 +430,25 @@ def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, sys
     }
 
 
-def _run_working_memory(question_text, params, limits, llm, coordinator, skills_dir, ledger, system):
+def _run_working_memory(question_text, params, limits, llm, coordinator, skills_dir, ledger, system,
+                        guides=None):
     skill_names = sorted(p.stem for p in skills_dir.glob("*.md")) if params["skills"] else []
 
     tools = coordinator.tool_specs() + [_keep_spec(), _forget_spec()]
+    if guides is not None:
+        tools = [spec for spec in tools if spec["toolSpec"]["name"] != "list_custodians"
+                 and not spec["toolSpec"]["name"].endswith("__describe")]
+        tools.append(_lookup_glossary_spec())
     if params["skills"]:
         tools = tools + [_load_skill_spec()]
 
-    sys_prompt = _h3_system_prompt(params, skill_names)
+    sys_prompt = _h5_system_prompt(guides) if guides is not None else _h3_system_prompt(params, skill_names)
     max_unproductive = params["max_unproductive_rounds"]
 
     notebook = OrderedDict()
     read_paragraphs = {}
     history = []
+    glossary_lines = [_glossary_line(e) for e in guides.glossary_for(question_text)] if guides else []
     seen_signatures = {}
     unproductive_rounds = 0
     call_k = 0
@@ -420,6 +457,8 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
     input_tokens = output_tokens = 0
     cost_usd = 0.0
     trace = []
+    if guides is not None:
+        trace.append({"briefing_chars": len(_h5_system_prompt(guides)[0]["text"])})
     start = time.monotonic()
 
     def within_limits():
@@ -445,7 +484,7 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
                 break
             forced = True
 
-        context_text = _h3_context_text(question_text, notebook, history, forced)
+        context_text = _h3_context_text(question_text, notebook, history, forced, glossary_lines)
         messages = [{"role": "user", "content": [{"text": context_text}]}]
         if prev_tool_use is not None:
             # Bedrock rejects replayed toolUse names outside [a-zA-Z0-9_-]+ (gpt-oss sometimes emits them).
@@ -532,6 +571,12 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
                             text = "forgotten"
                             ledger.log(system, "query", "forget", component="memory",
                                        trigger="per_question")
+                        elif name == "lookup_glossary" and guides is not None:
+                            matches = guides.glossary_for(args.get("term", ""))
+                            text = "\n".join(_glossary_line(e) for e in matches) or "No glossary entry found."
+                            for line in text.splitlines():
+                                if line not in glossary_lines:
+                                    glossary_lines.append(line)
                         else:
                             text = coordinator.call_tool(name, args)
                             if name.endswith("__read_document"):

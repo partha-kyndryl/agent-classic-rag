@@ -36,11 +36,12 @@ LIST_CUSTODIANS_SPEC = {
 
 class Coordinator:
     def __init__(self, cfg: dict, work_corpus: Path, ledger, system: str = "holyfield",
-                 compact: bool = False):
+                 compact: bool = False, catalog: bool = False):
         self.cfg = cfg
         self.ledger = ledger
         self.system = system
         self._compact = compact
+        self._catalog = catalog
         self._folders = cfg["custodians"]  # folder -> custodian name
         self._work_corpus = Path(work_corpus)
         self._loop = asyncio.new_event_loop()
@@ -64,6 +65,9 @@ class Coordinator:
                         args = ["-m", ENTRYPOINTS[custodian], str(self._work_corpus / folder)]
                         if self._compact:
                             args.append("--compact")
+                        if self._catalog:
+                            args += ["--catalog", str(ROOT / self.cfg["guides"]["out"] /
+                                                        custodian / "catalog.jsonl")]
                         params = StdioServerParameters(
                             command=sys.executable, args=args, cwd=str(ROOT),
                         )
