@@ -12,7 +12,6 @@ import time
 from collections import OrderedDict
 
 from common.prompts import ANSWER_RULES, parse_answer
-from common.guides import Guides, GlossaryEntry
 
 INVESTIGATION_METHOD = """Investigation method:
 1. Interpret the question.
