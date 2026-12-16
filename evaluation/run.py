@@ -1,5 +1,6 @@
 import argparse
 import importlib
+import sys
 from pathlib import Path
 
 from common.config import load_config
@@ -43,7 +44,8 @@ def main(argv=None):
     system.build(cfg, args.rung, ledger)
 
     records = []
-    for question in questions:
+    spent = 0.0
+    for n, question in enumerate(questions, 1):
         try:
             record = system.answer(question, args.rung, cfg, llm, ledger)
         except BudgetExceeded:
@@ -57,6 +59,12 @@ def main(argv=None):
                 error=str(e), trace_path=None,
             )
         records.append(record)
+        spent += record.cost_usd
+        outcome = (f"error: {record.error[:80]}" if record.error else
+                   "abstained" if record.abstained else "answered")
+        print(f"[run] {n}/{len(questions)} {question.id} {outcome} calls={record.llm_calls} "
+              f"in={record.input_tokens} ${record.cost_usd:.4f} {record.latency_s:.0f}s "
+              f"total=${spent:.3f}", file=sys.stderr, flush=True)
 
     write_jsonl(args.out, records)
 
