@@ -7,6 +7,8 @@ and custodian cards, which always need valid content and fall back to mechanical
 import json
 from dataclasses import dataclass
 
+from botocore.exceptions import ClientError
+
 from common.guides import CARD_SECTIONS, STATUSES
 from preparation.profile import HEADING_ANY_RE, mechanical_fields
 
@@ -36,11 +38,13 @@ def _extract_json(text, key):
 
 
 def call_llm(llm, model, prompt, system, purpose, usage, max_tokens=None):
-    """One LLM call, recorded into usage. Returns the response text, or None on exception."""
+    """One LLM call, recorded into usage. Returns the response text, or None if Bedrock rejected
+    this request. Anything else (expired credentials, budget stop) propagates: skipping every item
+    would publish empty guides."""
     try:
         result = llm.converse(model, [{"role": "user", "content": [{"text": prompt}]}],
                               system=system, max_tokens=max_tokens, purpose=purpose)
-    except Exception:
+    except ClientError:
         return None
     usage.calls += 1
     usage.input_tokens += result.input_tokens
