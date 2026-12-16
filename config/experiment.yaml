@@ -55,3 +55,16 @@ selection:
   dev_fraction: 0.5
 
 abstain_token: INSUFFICIENT_EVIDENCE
+
+# H5: custodian-published domain guides (preparation/).
+guides:
+  out: runs/guides
+  seed: 13
+  sample_size: 40          # survey sample per custodian
+  sample_doc_chars: 1500   # chars of each sampled doc sent to the survey
+  glossary_terms: 150      # top-N candidate terms (by document frequency) considered for the glossary
+  glossary_batch_size: 10
+  glossary_snippets: 4     # max sourced snippets sent per glossary term
+  catalog_batch_size: 10
+  catalog_doc_chars: 2000  # chars of each doc sent for its catalog description
+  low_cardinality_max: 20  # frontmatter fields with at most this many distinct values
