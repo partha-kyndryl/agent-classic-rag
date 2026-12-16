@@ -8,6 +8,12 @@ H1:
 H2:
   skills: true
   verify: true
+H3:
+  skills: true
+  verify: true
+  memory: working
+  compact: true
+  max_unproductive_rounds: 6
 
 # Shared investigation limits, enforced per question regardless of rung.
 limits:
