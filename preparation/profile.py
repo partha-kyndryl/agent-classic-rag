@@ -240,9 +240,11 @@ def term_contexts(terms: list, docs: list, texts: dict, chars: int) -> dict:
     return {t: contexts.get(t, "") for t in terms}
 
 
-def term_snippets(term: str, docs: list, texts: dict, max_snippets: int, rng: random.Random) -> list:
+def term_snippets(term: str, docs: list, texts: dict, max_snippets: int, rng: random.Random,
+                  max_chars: int = None) -> list:
     """Up to max_snippets (doc_id, paragraph_index, paragraph_text) for term as a whole word,
-    case-insensitive, chosen deterministically from rng."""
+    case-insensitive, chosen deterministically from rng. With max_chars, a longer paragraph (a
+    table, a code block) is cut to an excerpt of that length centred on the term."""
     pattern = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
     hits = []
     for doc in sorted(docs, key=lambda d: d.id):
@@ -252,4 +254,14 @@ def term_snippets(term: str, docs: list, texts: dict, max_snippets: int, rng: ra
     if len(hits) > max_snippets:
         hits = rng.sample(hits, max_snippets)
         hits.sort(key=lambda h: (h[0], h[1]))
+    if max_chars:
+        hits = [(d, i, _excerpt(para, pattern, max_chars)) for d, i, para in hits]
     return hits
+
+
+def _excerpt(text: str, pattern, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    m = pattern.search(text)
+    lo = max(0, min(m.start() - (max_chars - len(m.group(0))) // 2, len(text) - max_chars))
+    return text[lo:lo + max_chars]

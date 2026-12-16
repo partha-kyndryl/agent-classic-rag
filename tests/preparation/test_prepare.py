@@ -285,3 +285,21 @@ def test_each_stage_reports_progress_as_it_finishes(cfg, tmp_path, capsys):
     err = capsys.readouterr().err
     for stage in ("survey", "glossary", "catalog", "corpus_guide"):
         assert f"[prepare] {stage}" in err
+
+
+def test_batches_that_fail_are_retried_once_in_smaller_batches(cfg, tmp_path):
+    cfg["guides"]["triage_batch_size"] = 50
+
+    def garbage_when_large(text):
+        return "reasoning that runs out" if text.count("\n- ") > 10 else None
+
+    def glossary_garbage_when_batched(text):
+        return "reasoning that runs out" if text.count("Term: ") > 1 else None
+
+    fake = SmartFakeBedrock({"triage": garbage_when_large, "glossary": glossary_garbage_when_batched})
+    out = tmp_path / "guides"
+
+    manifest = prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=out)
+
+    assert manifest["skipped"] == []
+    assert "ArgoWorkflow" in {e["term"] for e in _jsonl(out / "knowledge_base" / "glossary.jsonl")}
