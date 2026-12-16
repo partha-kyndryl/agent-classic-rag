@@ -144,7 +144,19 @@ def _write_profiles(out_root, custodians, profiles):
         (custodian_dir / "profile.json").write_text(json.dumps(profiles[custodian], indent=2))
 
 
+class _OutputLimit:
+    """Gives every preparation call the guides' output limit: gpt-oss writes its reasoning into
+    the output, so the default limit truncates the JSON answer."""
+
+    def __init__(self, llm, max_tokens):
+        self.llm, self.max_tokens = llm, max_tokens
+
+    def converse(self, *args, max_tokens=None, **kw):
+        return self.llm.converse(*args, max_tokens=max_tokens or self.max_tokens, **kw)
+
+
 def prepare(cfg, llm, ledger, out=None, dry_run=False):
+    llm = _OutputLimit(llm, cfg["guides"]["max_output_tokens"])
     out_root = _out_root(cfg, out)
     work = ensure_work_corpus(cfg)
     corpus = Corpus(work)
@@ -163,6 +175,7 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
     _log_stage(ledger, "profile", profile_wall, 0.0)
 
     skipped = []
+    walls = {"profile": profile_wall}
     cards, survey_terms = {}, {}
     survey_usage = Usage()
     start = time.monotonic()
@@ -175,7 +188,8 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
         if not ok:
             skipped.append({"stage": "survey", "custodian": custodian, "item": custodian,
                             "reason": "unparseable survey output"})
-    _log_stage(ledger, "survey", time.monotonic() - start, survey_usage.cost_usd)
+    walls["survey"] = time.monotonic() - start
+    _log_stage(ledger, "survey", walls["survey"], survey_usage.cost_usd)
 
     workers = cfg["guides"]["workers"]
 
@@ -196,7 +210,8 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
                        for term, r in batch_skipped)
         _add_usage(glossary_usage, usage)
-    _log_stage(ledger, "glossary", time.monotonic() - start, glossary_usage.cost_usd)
+    walls["glossary"] = time.monotonic() - start
+    _log_stage(ledger, "glossary", walls["glossary"], glossary_usage.cost_usd)
 
     catalog = {}
     catalog_usage = Usage()
@@ -211,7 +226,8 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
         skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id, "reason": r}
                        for doc_id, r in batch_skipped)
         _add_usage(catalog_usage, usage)
-    _log_stage(ledger, "catalog", time.monotonic() - start, catalog_usage.cost_usd)
+    walls["catalog"] = time.monotonic() - start
+    _log_stage(ledger, "catalog", walls["catalog"], catalog_usage.cost_usd)
 
     corpus_guide_usage = Usage()
     start = time.monotonic()
@@ -219,14 +235,14 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False):
     if not corpus_guide_ok:
         skipped.append({"stage": "corpus_guide", "custodian": None, "item": "corpus_guide",
                         "reason": "unparseable corpus guide output"})
-    _log_stage(ledger, "corpus_guide", time.monotonic() - start, corpus_guide_usage.cost_usd)
+    walls["corpus_guide"] = time.monotonic() - start
+    _log_stage(ledger, "corpus_guide", walls["corpus_guide"], corpus_guide_usage.cost_usd)
 
     _write_guides(out_root, custodians, cards, glossary, catalog, corpus_guide_text)
     _write_profiles(out_root, custodians, profiles)
 
     usages = {"profile": Usage(), "survey": survey_usage, "glossary": glossary_usage,
               "catalog": catalog_usage, "corpus_guide": corpus_guide_usage}
-    walls = {"profile": profile_wall}
     manifest = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "models": {"answer": cfg["models"]["answer"], "rerank": cfg["models"]["rerank"]},
@@ -273,6 +289,7 @@ def _detect_drift(old_profile, new_profile):
 
 
 def update(changes, cfg, llm, ledger, out=None):
+    llm = _OutputLimit(llm, cfg["guides"]["max_output_tokens"])
     out_root = _out_root(cfg, out)
     work = ensure_work_corpus(cfg)
     corpus = Corpus(work)

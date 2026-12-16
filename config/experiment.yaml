@@ -67,5 +67,6 @@ guides:
   glossary_snippets: 4     # max sourced snippets sent per glossary term
   catalog_batch_size: 10
   catalog_doc_chars: 2000  # chars of each doc sent for its catalog description
-  low_cardinality_max: 20  # frontmatter fields with at most this many distinct values
+  low_cardinality_max: 20
+  max_output_tokens: 16000 # gpt-oss reasoning counts as output; 2048 truncated the JSON  # frontmatter fields with at most this many distinct values
   workers: 8               # concurrent LLM calls per batch stage (glossary, catalog)

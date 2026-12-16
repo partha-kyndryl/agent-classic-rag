@@ -154,3 +154,16 @@ def test_ledger_logs_one_row_per_stage(cfg, tmp_path):
     assert operations == ["profile", "survey", "glossary", "catalog", "corpus_guide"]
     assert all(r["system"] == "holyfield" and r["component"] == "guides" for r in rows)
     assert all(r["notes"] == "shared with tyson" for r in rows)
+
+
+def test_every_preparation_call_gets_the_configured_output_limit_and_stages_record_wall_time(
+        cfg, tmp_path):
+    # gpt-oss spends output tokens on reasoning; the default 2048 truncated the JSON.
+    cfg["guides"]["max_output_tokens"] = 12345
+    fake = SmartFakeBedrock()
+
+    manifest = prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=tmp_path / "guides")
+
+    assert fake.calls and {c["inferenceConfig"]["maxTokens"] for c in fake.calls} == {12345}
+    for stage in ("survey", "glossary", "catalog", "corpus_guide"):
+        assert manifest["stages"][stage]["wall_s"] > 0, stage
