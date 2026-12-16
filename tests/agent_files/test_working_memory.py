@@ -93,25 +93,65 @@ def test_duplicate_call_is_not_executed(cfg):
     assert len(fake_coord.calls) == 1  # the duplicate was never dispatched
     round2_messages = fake.calls[2]["messages"]
     tool_result_text = round2_messages[2]["content"][0]["toolResult"]["content"][0]["text"]
-    assert tool_result_text == "duplicate of #1"
+    assert tool_result_text == ("duplicate of #1: its hits are in the search history; "
+                                 "open one with read_document")
 
 
-def test_six_unproductive_rounds_with_empty_notebook_gives_insufficient_evidence_no_extra_call(cfg):
+def test_orientation_rounds_dont_count_then_eight_unproductive_gives_insufficient_evidence(cfg):
     fake_coord = FakeCoordinator(result=lambda name, args: json.dumps(
         {"total_hits": 0, "hits": []}))
-    fake = ScriptedBedrock([
-        resp_tool_use("kb__search", {"pattern": f"term{i}"}, tool_use_id=f"t{i}")
-        for i in range(6)
-    ])
+    fake = ScriptedBedrock(
+        [resp_tool_use("list_custodians", {}, tool_use_id=f"o{i}") for i in range(2)]
+        + [resp_tool_use("kb__search", {"pattern": f"term{i}"}, tool_use_id=f"t{i}")
+           for i in range(8)]
+    )
     llm = LLM(cfg, client=fake)
     params, limits = _rung_params("H3")
 
     result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
 
-    assert result["llm_calls"] == 6  # no 7th (final) model call
+    assert result["llm_calls"] == 10  # 2 orientation + 8 unproductive, no 11th (final) call
     assert result["abstained"] is True
     assert result["answer"] == "INSUFFICIENT_EVIDENCE"
     assert result["trace"][-1] == {"stop_reason": "unproductive_limit"}
+
+
+def test_orientation_round_neither_resets_nor_increments_the_unproductive_counter(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: json.dumps(
+        {"total_hits": 0, "hits": []}))
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__search", {"pattern": "term0"}, tool_use_id="t0"),
+        resp_tool_use("list_custodians", {}, tool_use_id="o0"),
+        resp_tool_use("kb__search", {"pattern": "term1"}, tool_use_id="t1"),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+    params = dict(params, max_unproductive_rounds=2)
+
+    result = agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    # If the orientation round reset the counter, a 4th call would follow round 3's search.
+    # If it incremented the counter, the stop would trigger before round 3 ever runs.
+    assert result["llm_calls"] == 3
+    assert result["trace"][-1] == {"stop_reason": "unproductive_limit"}
+
+
+def test_search_history_lists_the_returned_hit_pointers(cfg):
+    fake_coord = FakeCoordinator(result=lambda name, args: json.dumps(
+        {"total_hits": 2, "hits": [{"doc_id": "doc_a", "paragraph": 3, "snippet": "s"},
+                                    {"doc_id": "doc_b", "paragraph": 0, "snippet": "s"}]}))
+    fake = ScriptedBedrock([
+        resp_tool_use("kb__search", {"pattern": "postgres"}, tool_use_id="t1"),
+        resp_text("INSUFFICIENT_EVIDENCE"),
+    ])
+    llm = LLM(cfg, client=fake)
+    params, limits = _rung_params("H3")
+
+    agent.run("q", params, limits, llm, fake_coord, SKILLS_DIR, Ledger(cfg))
+
+    round2_messages = fake.calls[1]["messages"]
+    context_text = round2_messages[0]["content"][0]["text"]
+    assert "2 total_hits; hits: doc_a#p3, doc_b#p0" in context_text
 
 
 def test_message_chars_bounded_for_h3_but_grow_for_h0(cfg):

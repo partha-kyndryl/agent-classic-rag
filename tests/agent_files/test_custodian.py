@@ -77,6 +77,30 @@ def test_compact_search_caps_hits_but_reports_total_and_short_snippets(tmp_path)
         assert "needle" in hit["snippet"]
 
 
+def test_compact_search_caps_max_results_at_10_even_when_caller_asks_for_more(tmp_path):
+    root = tmp_path / "kb"
+    root.mkdir()
+    paras = [f"needle p{i}" for i in range(15)]
+    (root / "many.md").write_text("\n\n".join(paras))
+
+    compact = search(root, "needle", max_results=20, compact=True)
+
+    assert compact["total_hits"] == 15
+    assert len(compact["hits"]) == 10
+
+
+def test_compact_search_allows_fewer_than_10_results(tmp_path):
+    root = tmp_path / "kb"
+    root.mkdir()
+    paras = [f"needle p{i}" for i in range(15)]
+    (root / "many.md").write_text("\n\n".join(paras))
+
+    compact = search(root, "needle", max_results=3, compact=True)
+
+    assert compact["total_hits"] == 15
+    assert len(compact["hits"]) == 3
+
+
 def test_compact_search_has_no_hint_when_every_hit_is_returned(mini_corpus):
     kb_root = mini_corpus / "knowledge_base"
     compact = search(kb_root, "postgres", compact=True)

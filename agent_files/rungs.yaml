@@ -13,7 +13,7 @@ H3:
   verify: true
   memory: working
   compact: true
-  max_unproductive_rounds: 6
+  max_unproductive_rounds: 8
 
 # Shared investigation limits, enforced per question regardless of rung.
 limits:
