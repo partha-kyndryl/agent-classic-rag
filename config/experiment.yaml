@@ -81,4 +81,9 @@ grep:
   max_df: 0.05             # G3: a term in more than 5% of documents does not narrow the search
   context_tokens: 128000   # gpt-oss-120b context window; evidence beyond it is reported, not cut
   max_output_tokens: 16000 # gpt-oss reasoning counts as output
-  chars_per_token: 4       # conservative estimate used for the overflow check
+  chars_per_token: 4       # G1-G3 only: estimate used for the overflow check
+  framing_tokens: 71       # G3x, G3.1: Bedrock's chat framing, measured constant on all 37 G3 calls
+  bm25f:                   # G3.1 ranking: textbook defaults, frozen before any G3.1 run
+    k1: 1.2
+    b: 0.75
+    weights: {frontmatter: 2, headings: 2, body: 1}

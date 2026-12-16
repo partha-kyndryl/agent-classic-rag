@@ -153,3 +153,70 @@ def test_evidence_over_the_context_window_is_reported_not_truncated(cfg):
     record = system.answer(question(), "G1", cfg, LLM(cfg, client=fake), Ledger(cfg))
     assert record.error.startswith("context_overflow") and len(fake.calls) == 1
     assert json.loads(open(record.trace_path).read())["est_input_tokens"] > 50
+
+
+# --- G3x (exact token counting) and G3.1 (BM25F-ranked, token-budgeted evidence) ---
+
+from grep_rag.search import bm25f_scores, count_tokens  # noqa: E402
+
+LONG_KB = "## Volcano\n\nThe volcano controller restarted.\n\n" + "Filler sentence about other work. " * 300 + "\n"
+
+
+def needed(cfg, rung, fake):
+    """Exact input tokens the answer call needed, as the trace reports it."""
+    record = system.answer(question(), rung, cfg, LLM(cfg, client=fake), Ledger(cfg))
+    return json.loads(open(record.trace_path).read())["input_tokens_exact"], record
+
+
+def test_count_tokens_is_the_gpt_oss_tokenizer():
+    assert count_tokens("if Volcano broke, which departments would feel it?") == 10
+
+
+def test_g3x_overflows_on_the_exact_count_not_an_estimate(cfg):
+    exact, record = needed(cfg, "G3x", Fake(answering([])))
+    assert record.llm_calls == 1
+    cfg["grep"]["context_tokens"] = exact + cfg["grep"]["max_output_tokens"]
+    assert system.answer(question(), "G3x", cfg, LLM(cfg, client=Fake(answering([]))),
+                         Ledger(cfg)).llm_calls == 1
+    cfg["grep"]["context_tokens"] -= 1
+    record = system.answer(question(), "G3x", cfg, LLM(cfg, client=Fake(answering([]))), Ledger(cfg))
+    assert record.error.startswith("context_overflow") and record.llm_calls == 0
+
+
+def test_bm25f_prefers_rare_terms_and_frontmatter_or_heading_matches(corpus):
+    s = bm25f_scores(corpus, ["Volcano", "PostgreSQL"], ["report_a", "kb_doc_b"],
+                     k1=1.2, b=0.75, weights={"frontmatter": 2, "headings": 2, "body": 1})
+    assert s["kb_doc_b"] > s["report_a"]  # kb_doc_b also has PostgreSQL
+    (corpus / "knowledge_base" / "kb_doc_e.md").write_text(KB.replace("## Notes", "## Volcano"))
+    s = bm25f_scores(corpus, ["Volcano"], ["kb_doc_b", "kb_doc_e"], k1=1.2, b=0.75,
+                     weights={"frontmatter": 2, "headings": 2, "body": 1})
+    assert s["kb_doc_e"] > s["kb_doc_b"]  # same body; its heading also names Volcano
+
+
+def test_g31_sends_the_same_prompt_as_g3x_when_everything_fits(cfg):
+    a, b = Fake(answering([])), Fake(answering([]))
+    system.answer(question(), "G3x", cfg, LLM(cfg, client=a), Ledger(cfg))
+    system.answer(question(), "G3.1", cfg, LLM(cfg, client=b), Ledger(cfg))
+    assert a.calls[0]["messages"] == b.calls[0]["messages"]
+
+
+def test_g31_packs_the_highest_ranked_documents_verbatim_within_the_budget(cfg, corpus):
+    (corpus / "knowledge_base" / "kb_doc_e.md").write_text(LONG_KB)
+    full, _ = needed(cfg, "G3x", Fake(answering([])))
+    cfg["grep"]["context_tokens"] = full - 200 + cfg["grep"]["max_output_tokens"]
+    fake = Fake(answering([]))
+    record = system.answer(question(), "G3.1", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    trace = json.loads(open(record.trace_path).read())
+    ranked = trace["ranked"]  # [[doc_id, score], ...] best first
+    assert [d for d, _ in ranked][:len(trace["packed"])] == trace["packed"]  # a prefix: no skipping
+    assert 0 < len(trace["packed"]) < len(ranked) and record.llm_calls == 1
+    assert trace["input_tokens_exact"] <= cfg["grep"]["context_tokens"] - cfg["grep"]["max_output_tokens"]
+    prompt = fake.calls[0]["messages"][0]["content"][0]["text"]
+    for p in passages(corpus, ["Volcano", "departments"], 5, True):
+        assert (p.render() in prompt) == (p.doc_id in trace["packed"])  # whole passages or nothing
+
+
+def test_g31_reports_overflow_when_not_even_the_top_document_fits(cfg):
+    cfg["grep"]["context_tokens"] = cfg["grep"]["max_output_tokens"] + 300
+    record = system.answer(question(), "G3.1", cfg, LLM(cfg, client=Fake(answering([]))), Ledger(cfg))
+    assert record.error.startswith("context_overflow") and record.llm_calls == 0
