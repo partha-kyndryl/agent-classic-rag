@@ -101,3 +101,11 @@ def test_cards_need_every_section_and_load_refuses_invalid_guides(tmp_path):
     assert any("incidents" in p and "Sample questions" in p for p in problems)
     with pytest.raises(GuideError):
         load_guides(root, CUSTODIANS, DOCS)
+
+
+def test_a_card_section_left_empty_is_a_problem(tmp_path):
+    root = write_guides(tmp_path / "guides")
+    (root / "reports" / "guide.md").write_text(card().replace("## Consumption guide\n\nText.",
+                                                               "## Consumption guide\n\n"))
+    problems = validate(root, CUSTODIANS, DOCS)
+    assert any("reports" in p and "Consumption guide" in p and "empty" in p for p in problems)

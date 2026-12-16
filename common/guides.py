@@ -76,13 +76,19 @@ def _read(root, custodians):
             json.loads(manifest.read_text()) if manifest.exists() else {})
 
 
+def card_problems(text):
+    """Sections of a custodian card that are missing or have no text."""
+    bodies = dict(re.findall(r"^## (.+?)\s*$\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL))
+    return ([f"missing section '{s}'" for s in CARD_SECTIONS if s not in bodies]
+            + [f"empty section '{s}'" for s in CARD_SECTIONS if s in bodies and not bodies[s].strip()])
+
+
 def validate(root, custodians, doc_ids=None):
     """Problems with the published guides, as readable strings. doc_ids: {custodian: {doc_id}}."""
     corpus, cards, glossary, catalog, _ = _read(root, custodians)
     problems = [] if corpus.strip() else ["corpus_guide.md is missing or empty"]
     for c, text in cards.items():
-        headings = set(re.findall(r"^## (.+?)\s*$", text, re.MULTILINE))
-        problems += [f"{c}/guide.md: missing section '{s}'" for s in CARD_SECTIONS if s not in headings]
+        problems += [f"{c}/guide.md: {p}" for p in card_problems(text)]
     for e in glossary:
         where = f"{e.custodian} glossary '{e.term}'"
         if e.status not in STATUSES:
