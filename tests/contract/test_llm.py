@@ -58,3 +58,22 @@ def test_embed_retries_throttling_and_respects_budget(cfg):
     with pytest.raises(BudgetExceeded):
         LLM(cfg, client=fresh).embed(["a"], purpose="x")
     assert fresh.calls == []
+
+
+def test_bedrock_client_waits_the_configured_read_timeout(cfg, monkeypatch):
+    # gpt-oss writes its reasoning into the output; long answers outlast botocore's 60 s default.
+    import boto3
+    seen = {}
+
+    class Session:
+        def __init__(self, profile_name):
+            pass
+
+        def client(self, service, region_name, config):
+            seen["read_timeout"] = config.read_timeout
+            return object()
+
+    monkeypatch.setattr(boto3, "Session", Session)
+    cfg["aws"]["read_timeout_s"] = 321
+    LLM(cfg).client
+    assert seen["read_timeout"] == 321
