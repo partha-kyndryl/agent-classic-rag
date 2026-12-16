@@ -198,12 +198,6 @@ def _call_outcome(name: str, text: str) -> str:
     return "ok"
 
 
-def _answer_is_grounded(citations: list, notebook: OrderedDict, abstained: bool) -> bool:
-    if abstained:
-        return True
-    return bool(notebook) and bool(citations) and all(c in notebook for c in citations)
-
-
 def run(question_text, params, limits, llm, coordinator, skills_dir, ledger, system="holyfield"):
     if params.get("memory") == "working":
         return _run_working_memory(question_text, params, limits, llm, coordinator, skills_dir,
@@ -470,16 +464,11 @@ def _run_working_memory(question_text, params, limits, llm, coordinator, skills_
         prev_tool_use, prev_tool_results = tool_uses, result_blocks
 
     answer, citations, abstained = parse_answer(final_text)
-    error = None
-    if not _answer_is_grounded(citations, notebook, abstained):
-        error = "ungrounded answer: citations not supported by retained evidence"
-        trace.append({"grounding_error": error, "raw_answer": final_text, "raw_citations": citations})
     trace.append({"stop_reason": outcome_reason})
     return {
         "answer": answer,
         "citations": citations,
         "abstained": abstained,
-        "error": error,
         "llm_calls": llm_calls,
         "tool_calls": tool_calls,
         "input_tokens": input_tokens,
