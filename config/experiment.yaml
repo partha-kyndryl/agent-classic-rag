@@ -68,6 +68,7 @@ guides:
   triage_context_chars: 80 # chars either side of a term's first use, shown to triage
   glossary_batch_size: 10
   glossary_snippets: 4     # max sourced snippets sent per glossary term
+  glossary_snippet_chars: 800 # a longer paragraph is sent as an excerpt centred on the term
   catalog_batch_size: 10
   catalog_doc_chars: 2000  # chars of each doc sent for its catalog description
   low_cardinality_max: 20

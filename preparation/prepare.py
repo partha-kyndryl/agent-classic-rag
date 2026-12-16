@@ -94,6 +94,28 @@ def _run_batches(batches, run_batch, max_workers):
     return entries, skipped, usage
 
 
+def _run_in_passes(items, key, make_args, run_batch, sizes, workers):
+    """Runs items in batches of sizes[0]; items a batch left undone get one more pass at each
+    later size (gpt-oss sometimes reasons past its output limit on a large batch). Returns
+    (results, skipped, usage); skipped is what the last pass left undone."""
+    results, skipped, usage = [], [], Usage()
+    todo = list(items)
+    for size in sizes:
+        if not todo:
+            break
+        batches = [make_args(todo[i:i + size]) for i in range(0, len(todo), size)]
+        out, skipped, pass_usage = _run_batches(batches, run_batch, workers)
+        results += out
+        _add_usage(usage, pass_usage)
+        left = {item for item, _ in skipped}
+        todo = [x for x in todo if key(x) in left]
+    return results, skipped, usage
+
+
+def _smaller(size):
+    return [size, max(1, size // 10)]
+
+
 def _estimate_call(cfg, model_role, chars):
     price = cfg["pricing_per_mtok"][cfg["models"][model_role]]
     max_out = cfg["inference"]["max_output_tokens"]
@@ -219,10 +241,9 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
         contexts = term_contexts(candidates, docs, texts, cfg["guides"]["triage_context_chars"])
         offered = [(t, profiles[custodian]["candidate_terms"].get(t, 0), contexts[t])
                    for t in candidates]
-        triage_size = cfg["guides"]["triage_batch_size"]
-        batches = [(custodian, offered[i:i + triage_size], llm)
-                  for i in range(0, len(offered), triage_size)]
-        selected, batch_skipped, usage = _run_batches(batches, run_triage_batch, workers)
+        selected, batch_skipped, usage = _run_in_passes(
+            offered, lambda o: o[0], lambda part: (custodian, part, llm), run_triage_batch,
+            _smaller(cfg["guides"]["triage_batch_size"]), workers)
         _add_usage(glossary_usage, usage)
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
                        for term, r in batch_skipped)
@@ -241,12 +262,12 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
                 defined.add(t.lower())
                 terms.append(t)
         rng = random.Random(seed)
-        snippets = {term: term_snippets(term, docs, texts, cfg["guides"]["glossary_snippets"], rng)
+        snippets = {term: term_snippets(term, docs, texts, cfg["guides"]["glossary_snippets"], rng,
+                                        cfg["guides"]["glossary_snippet_chars"])
                    for term in terms}
-        batch_size = cfg["guides"]["glossary_batch_size"]
-        batches = [(custodian, terms[i:i + batch_size], snippets, llm)
-                  for i in range(0, len(terms), batch_size)]
-        entries, batch_skipped, usage = _run_batches(batches, run_glossary_batch, workers)
+        entries, batch_skipped, usage = _run_in_passes(
+            terms, lambda t: t, lambda part: (custodian, part, snippets, llm), run_glossary_batch,
+            _smaller(cfg["guides"]["glossary_batch_size"]), workers)
         glossary[custodian] = kept + entries
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
                        for term, r in batch_skipped)
@@ -262,18 +283,13 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
         reused = {e["doc_id"]: e for e in _reused(reuse, custodian, "catalog.jsonl")}
         todo = [d for d in docs if d.id not in reused]
         batch_size = cfg["guides"]["catalog_batch_size"]
-        entries, batch_skipped = list(reused.values()), []
         # A fresh run describes documents in batches; any left undescribed (and every document a
         # reused catalog lacks) gets exactly one more attempt, on its own.
-        passes = [1] if reuse else [batch_size, 1]
-        for size in passes:
-            batches = [(custodian, todo[i:i + size], texts, llm, cfg) for i in range(0, len(todo), size)]
-            new_entries, batch_skipped, usage = _run_batches(batches, run_catalog_batch, workers)
-            entries += new_entries
-            _add_usage(catalog_usage, usage)
-            left = {doc_id for doc_id, _ in batch_skipped}
-            todo = [d for d in todo if d.id in left]
-        catalog[custodian] = sorted(entries, key=lambda e: e["doc_id"])
+        new_entries, batch_skipped, usage = _run_in_passes(
+            todo, lambda d: d.id, lambda part: (custodian, part, texts, llm, cfg), run_catalog_batch,
+            [1] if reuse else [batch_size, 1], workers)
+        _add_usage(catalog_usage, usage)
+        catalog[custodian] = sorted(list(reused.values()) + new_entries, key=lambda e: e["doc_id"])
         skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id, "reason": r}
                        for doc_id, r in batch_skipped)
     walls["catalog"] = time.monotonic() - start
@@ -431,7 +447,8 @@ def update(changes, cfg, llm, ledger, out=None):
             glossary_entries = {entry["term"]: entry for entry in _load_jsonl(glossary_path)}
             rng = random.Random(cfg["guides"]["seed"])
             snippets = {term: term_snippets(term, groups.get(custodian, []), texts,
-                                            cfg["guides"]["glossary_snippets"], rng)
+                                            cfg["guides"]["glossary_snippets"], rng,
+                                            cfg["guides"]["glossary_snippet_chars"])
                        for term in to_glossary}
             start = time.monotonic()
             batch_size = cfg["guides"]["glossary_batch_size"]

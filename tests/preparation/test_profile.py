@@ -109,6 +109,14 @@ def test_term_snippets_caps_at_max_snippets_deterministically():
     assert hits == again
 
 
+def test_term_snippets_excerpt_a_long_paragraph_around_the_term():
+    docs = [doc("a", "knowledge_base")]
+    texts = {"a": "x " * 2000 + "the Zeleneon gateway " + "y " * 2000}
+    [(doc_id, i, excerpt)] = term_snippets("Zeleneon", docs, texts, max_snippets=4,
+                                           rng=random.Random(1), max_chars=200)
+    assert (doc_id, i) == ("a", 0) and "the Zeleneon gateway" in excerpt and len(excerpt) <= 200
+
+
 def test_glossary_candidates_offers_every_shared_term_ranked_by_frequency_with_no_top_n_cutoff():
     profile = {
         "candidate_terms": {f"Term{i}": 1000 - i for i in range(900)} | {"Quarvex": 2, "Once": 1},
