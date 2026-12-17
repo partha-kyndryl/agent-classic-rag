@@ -101,7 +101,7 @@ class LLM:
         price = self.cfg["pricing_per_mtok"][resolved]
         max_tok = max_tokens or self.cfg["inference"]["max_output_tokens"]
 
-        in_chars = len(json.dumps({"messages": messages, "system": system, "tools": tools}))
+        in_chars = len(json.dumps({"messages": messages, "system": system, "tools": tools}, default=str))
         self._check_budget(in_chars, max_tok, price)
 
         options = self.cfg.get("model_options", {}).get(resolved, {})

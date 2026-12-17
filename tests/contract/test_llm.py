@@ -97,3 +97,10 @@ def test_model_options_shape_the_request(cfg, fake):
     kw = fake.calls[0]
     assert "temperature" not in kw["inferenceConfig"]
     assert kw["additionalModelRequestFields"] == {"reasoning": {"effort": "medium"}}
+
+
+def test_encrypted_reasoning_bytes_can_be_sent_back(cfg, fake):
+    # gpt-6 models return part of their reasoning as opaque bytes; it must round-trip.
+    turn = {"role": "assistant", "content": [{"reasoningContent": {"redactedContent": b"\x00\x01"}}]}
+    LLM(cfg, client=fake).converse("answer", MSG + [turn] + MSG, purpose="x")
+    assert fake.calls[0]["messages"][1] == turn
