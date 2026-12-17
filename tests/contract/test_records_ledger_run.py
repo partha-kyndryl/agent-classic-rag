@@ -101,3 +101,13 @@ def test_parser_trailing_abstain_token_after_reasoning():
 def test_parser_object_without_answer_key_is_not_an_answer():
     text = '{"doc_id": "rpt_b", "paragraph": 7, "snippet": "..."}'
     assert parse_answer(text) == (text, [], False)
+
+
+def test_run_cli_can_swap_the_answer_model(tmp_path):
+    out = tmp_path / "out.jsonl"
+    r = subprocess.run([sys.executable, "-m", "evaluation.run", "--system-module",
+                        "tests.contract.dummy_system", "--rung", "D0", "--split", "dev",
+                        "--limit", "1", "--answer-model", "us.openai.gpt-6.2-sol",
+                        "--out", str(out)], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert next(read_jsonl(out)).model == "us.openai.gpt-6.2-sol"

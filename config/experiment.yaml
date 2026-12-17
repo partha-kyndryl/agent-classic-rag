@@ -14,12 +14,21 @@ allowed_models:
   - openai.gpt-oss-120b-1:0
   - openai.gpt-oss-20b-1:0
   - amazon.titan-embed-text-v2:0
+  - us.openai.gpt-6.2-sol              # frontier track (approved 2026-12-17)
+  - us.openai.gpt-6-luna               # frontier track: R3G rerank
 
 # USD per 1M tokens, Bedrock on-demand us-west-2 (AWS Price List API, 2026-12-15).
 pricing_per_mtok:
   openai.gpt-oss-120b-1:0: {input: 0.15, output: 0.60}
   openai.gpt-oss-20b-1:0: {input: 0.07, output: 0.30}
   amazon.titan-embed-text-v2:0: {input: 0.02, output: 0.0}
+  us.openai.gpt-6.2-sol: {input: 2.20, output: 11.00, cache_read: 0.11, cache_write: 2.75}
+  us.openai.gpt-6-luna: {input: 0.11, output: 0.55, cache_read: 0.011, cache_write: 0.1375}
+
+# Per-model request settings. The gpt-6 models take a reasoning effort and no temperature.
+model_options:
+  us.openai.gpt-6.2-sol: {temperature: false, additional_fields: {reasoning: {effort: medium}}}
+  us.openai.gpt-6-luna: {temperature: false, additional_fields: {reasoning: {effort: medium}}}
 
 inference:
   temperature: 0
@@ -87,3 +96,17 @@ grep:
     k1: 1.2
     b: 0.75
     weights: {frontmatter: 2, headings: 2, body: 1}
+
+# Holyfield E-series (agent_exec/): one run_bash tool in a Docker sandbox over the work corpus.
+agent_exec:
+  max_steps: 12
+  max_output_tokens: 16384   # reasoning counts as output
+  guides: runs/guides        # mounted read-only at /guides
+  sandbox:
+    image: python:3.13-slim
+    timeout_s: 30
+    memory: 512m
+    cpus: "1"
+    pids_limit: 64
+    tmp_size: 64m
+    max_output_chars: 16000

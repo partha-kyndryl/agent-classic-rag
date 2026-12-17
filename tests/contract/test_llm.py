@@ -77,3 +77,23 @@ def test_bedrock_client_waits_the_configured_read_timeout(cfg, monkeypatch):
     cfg["aws"]["read_timeout_s"] = 321
     LLM(cfg).client
     assert seen["read_timeout"] == 321
+
+
+def test_prompt_cache_tokens_are_counted_and_priced(cfg):
+    cached = FakeBedrock(in_tok=100, out_tok=10)
+    cached.converse = lambda **kw: (cached.calls.append(kw) or {
+        "output": {"message": {"role": "assistant", "content": [{"text": "ok"}]}},
+        "usage": {"inputTokens": 100, "cacheReadInputTokens": 1000, "cacheWriteInputTokens": 200,
+                  "outputTokens": 10},
+        "stopReason": "end_turn"})
+    r = LLM(cfg, client=cached).converse("us.openai.gpt-6.2-sol", MSG, purpose="x")
+    # 100*2.20 + 1000*0.11 + 200*2.75 + 10*11.00, per 1M
+    assert r.cost_usd == pytest.approx(0.00099)
+    assert r.input_tokens == 1300
+
+
+def test_model_options_shape_the_request(cfg, fake):
+    LLM(cfg, client=fake).converse("us.openai.gpt-6.2-sol", MSG, purpose="x")
+    kw = fake.calls[0]
+    assert "temperature" not in kw["inferenceConfig"]
+    assert kw["additionalModelRequestFields"] == {"reasoning": {"effort": "medium"}}
