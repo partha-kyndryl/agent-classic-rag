@@ -63,8 +63,8 @@ class DockerSandbox:
             raise RuntimeError("use DockerSandbox as a context manager")
         name = f"hf-exec-{uuid.uuid4().hex[:12]}"
         if isinstance(self.corpus, dict):
-            mounts = [a for name, p in sorted(self.corpus.items())
-                      for a in ("-v", f"{p}:/corpus/{name}:ro")]
+            mounts = [a for domain, p in sorted(self.corpus.items())
+                      for a in ("-v", f"{p}:/corpus/{domain}:ro")]
         else:
             mounts = ["-v", f"{self.corpus}:/corpus:ro"]
         if self.guides_dir is not None:
