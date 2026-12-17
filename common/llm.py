@@ -101,17 +101,16 @@ class LLM:
         price = self.cfg["pricing_per_mtok"][resolved]
         max_tok = max_tokens or self.cfg["inference"]["max_output_tokens"]
 
-        in_chars = len(json.dumps({"messages": messages, "system": system, "tools": tools}))
+        in_chars = len(json.dumps({"messages": messages, "system": system, "tools": tools}, default=str))
         self._check_budget(in_chars, max_tok, price)
 
-        kwargs = {
-            "modelId": resolved,
-            "messages": messages,
-            "inferenceConfig": {
-                "temperature": self.cfg["inference"]["temperature"],
-                "maxTokens": max_tok,
-            },
-        }
+        options = self.cfg.get("model_options", {}).get(resolved, {})
+        inference = {"maxTokens": max_tok}
+        if options.get("temperature", True) is not False:
+            inference["temperature"] = self.cfg["inference"]["temperature"]
+        kwargs = {"modelId": resolved, "messages": messages, "inferenceConfig": inference}
+        if "additional_fields" in options:
+            kwargs["additionalModelRequestFields"] = options["additional_fields"]
         if system is not None:
             kwargs["system"] = system
         if tools is not None:
@@ -124,8 +123,14 @@ class LLM:
         message = raw["output"]["message"]
         text = "".join(b["text"] for b in message["content"] if "text" in b)
         usage = raw["usage"]
-        input_tokens, output_tokens = usage["inputTokens"], usage["outputTokens"]
-        cost = input_tokens * price["input"] / 1e6 + output_tokens * price["output"] / 1e6
+        cache_read = usage.get("cacheReadInputTokens", 0)
+        cache_write = usage.get("cacheWriteInputTokens", 0)
+        input_tokens = usage["inputTokens"] + cache_read + cache_write
+        output_tokens = usage["outputTokens"]
+        cost = (usage["inputTokens"] * price["input"]
+                + cache_read * price.get("cache_read", price["input"])
+                + cache_write * price.get("cache_write", price["input"])
+                + output_tokens * price["output"]) / 1e6
         self._record_spend(resolved, purpose, input_tokens + output_tokens, cost)
 
         return LLMResult(text=text, raw=raw, input_tokens=input_tokens, output_tokens=output_tokens,

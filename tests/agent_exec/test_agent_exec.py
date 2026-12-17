@@ -1,0 +1,156 @@
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from common.ledger import Ledger
+from common.llm import LLM
+from common.questions import Question
+from agent_exec import system
+from agent_exec.agent import build_system_prompt
+from agent_exec.sandbox import DockerSandbox, ExecResult
+
+Q = Question(id="q1", question="Which database does Zeleneon use?", tier="l1", bucket="l1",
+             split="dev")
+
+
+class ScriptedBedrock:
+    """Bedrock stand-in that replies with a fixed list of assistant messages, in order."""
+
+    def __init__(self, replies, usage=None):
+        self.replies, self.calls = list(replies), []
+        self.usage = usage or {"inputTokens": 100, "outputTokens": 10}
+
+    def converse(self, **kw):
+        self.calls.append(json.loads(json.dumps(kw)))
+        content = self.replies.pop(0)
+        stop = "tool_use" if any("toolUse" in b for b in content) else "end_turn"
+        return {"output": {"message": {"role": "assistant", "content": content}},
+                "usage": self.usage, "stopReason": stop}
+
+
+def tool(command, tid="t1", reasoning="look for it"):
+    return [{"reasoningContent": {"reasoningText": {"text": reasoning}}},
+            {"toolUse": {"toolUseId": tid, "name": "run_bash", "input": command}}]
+
+
+def final(text):
+    return [{"text": text}]
+
+
+class FakeSandbox:
+    def __init__(self, *args, **kw):
+        self.commands = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def run(self, command):
+        self.commands.append(command)
+        return ExecResult(command, 0, "PostgreSQL\n", "", 0.1, False, False)
+
+
+@pytest.fixture
+def setup(cfg, mini_corpus, tmp_path, monkeypatch):
+    guides = tmp_path / "guides"
+    guides.mkdir()
+    (guides / "corpus_guide.md").write_text("# The corpus\nThree collections.")
+    cfg["paths"]["work_corpus"] = str(mini_corpus)
+    cfg["agent_exec"]["guides"] = str(guides)
+    cfg["agent_exec"]["max_steps"] = 2
+    sandboxes = []
+    monkeypatch.setattr(system, "DockerSandbox",
+                        lambda *a, **kw: sandboxes.append(FakeSandbox()) or sandboxes[-1])
+    return cfg, sandboxes
+
+
+def test_system_prompt_maps_mounts_and_inlines_the_corpus_guide(mini_corpus, tmp_path):
+    guides = tmp_path / "g"
+    (guides / "incidents").mkdir(parents=True)
+    (guides / "incidents" / "glossary.jsonl").write_text("{}\n")
+    (guides / "corpus_guide.md").write_text("# Overview\nGuide text.")
+    skill = tmp_path / "skill.md"
+    skill.write_text("# Skill\nBe precise.")
+    prompt = build_system_prompt(skill, mini_corpus, guides)
+    assert prompt.startswith("# Skill\nBe precise.")
+    assert "/corpus/knowledge_base/ -> kb_doc_a.md" in prompt
+    assert "/guides/incidents/ -> glossary.jsonl" in prompt
+    assert prompt.endswith("# Corpus Overview Guide\n\n# Overview\nGuide text.")
+
+
+def test_answers_by_running_commands_and_keeps_its_reasoning(setup):
+    cfg, sandboxes = setup
+    fake = ScriptedBedrock([
+        tool('{"command": "grep -ri zeleneon /corpus"}'),  # input as a JSON string, not an object
+        final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}'),
+    ])
+    rec = system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert (rec.system, rec.rung, rec.answer, rec.abstained) == ("holyfield", "E5", "PostgreSQL", False)
+    assert rec.citations == ["kb_doc_a#p1"]
+    assert (rec.llm_calls, rec.tool_calls, rec.input_tokens, rec.output_tokens) == (2, 1, 200, 20)
+    assert sandboxes[0].commands == ["grep -ri zeleneon /corpus"]
+    echoed = fake.calls[1]["messages"][1]["content"]
+    assert echoed[0] == {"reasoningContent": {"reasoningText": {"text": "look for it"}}}
+    assert echoed[1]["toolUse"]["input"] == {"command": "grep -ri zeleneon /corpus"}
+    result = fake.calls[1]["messages"][2]["content"][0]["toolResult"]
+    assert result["toolUseId"] == "t1" and json.loads(result["content"][0]["text"])["stdout"] == "PostgreSQL\n"
+    assert fake.calls[0]["toolConfig"]["tools"][0]["toolSpec"]["name"] == "run_bash"
+    trace = json.loads(open(rec.trace_path).read())
+    assert trace["steps"][0]["executions"][0]["command"] == "grep -ri zeleneon /corpus"
+
+
+def test_step_cap_forces_a_final_answer_without_tools(setup):
+    cfg, _ = setup
+    fake = ScriptedBedrock([tool('{"command": "ls"}', "a"), tool('{"command": "ls /corpus"}', "b"),
+                            final("INSUFFICIENT_EVIDENCE")])
+    rec = system.answer(Q, "E1", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert rec.abstained and rec.llm_calls == 3 and rec.tool_calls == 2
+    last = fake.calls[-1]
+    assert "toolConfig" not in last and len(last["messages"]) == 1
+    assert "ls /corpus" in last["messages"][0]["content"][0]["text"]
+
+
+def test_unknown_rung_is_refused(setup):
+    cfg, _ = setup
+    with pytest.raises(ValueError):
+        system.build(cfg, "E9", Ledger(cfg))
+
+
+@pytest.mark.skipif(shutil.which("docker") is None
+                    or subprocess.run(["docker", "info"], capture_output=True).returncode != 0,
+                    reason="needs a running Docker engine")
+def test_sandbox_isolates_the_corpus(tmp_path):
+    corpus, guides = tmp_path / "corpus", tmp_path / "guides"
+    corpus.mkdir()
+    guides.mkdir()
+    (corpus / "sample.md").write_text("Paragraph zero.\n\nParagraph one.")
+    (guides / "guide.md").write_text("Guide content.")
+    with DockerSandbox(corpus, guides, timeout_s=5, max_output_chars=1000) as sb:
+        work = sb._work_dir
+        res = sb.run("""python3 - <<'PY'
+import os, pathlib, socket
+assert os.getuid() == 65534
+assert pathlib.Path('/corpus/sample.md').read_text().startswith('Paragraph zero')
+for target in ('/corpus/x', '/guides/x', '/x'):
+    try:
+        pathlib.Path(target).write_text('x'); raise AssertionError(target)
+    except OSError:
+        pass
+assert not any(k.startswith('AWS_') for k in os.environ)
+try:
+    socket.create_connection(('1.1.1.1', 80), timeout=1); print('NET_OPEN')
+except OSError:
+    print('NET_BLOCKED')
+pathlib.Path('/work/state.txt').write_text('kept')
+PY""")
+        assert res.exit_code == 0, res.stderr
+        assert "NET_BLOCKED" in res.stdout
+        assert sb.run("cat /work/state.txt").stdout == "kept"
+        assert sb.run("python3 -c \"print('A' * 5000)\"").truncated
+        slow = sb.run("sleep 10")
+        assert slow.timed_out and slow.exit_code == 124
+    assert not work.exists()

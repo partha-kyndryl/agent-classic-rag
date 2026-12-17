@@ -13,7 +13,8 @@ When the answer is a list of items, make "answer" a JSON array of the items only
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 
-def parse_answer(text: str):
+def parse_answer(text: str, normalize=None):
+    """normalize, if given, rewrites each raw citation before it is validated."""
     try:
         cleaned = _FENCE_RE.sub("", text.strip()).strip()
         if cleaned == "INSUFFICIENT_EVIDENCE":
@@ -24,6 +25,8 @@ def parse_answer(text: str):
             if answer == "INSUFFICIENT_EVIDENCE":
                 return answer, [], True
             raw_citations = data.get("citations")
+            if isinstance(raw_citations, list) and normalize is not None:
+                raw_citations = [normalize(c) if isinstance(c, str) else c for c in raw_citations]
             citations = [citation for citation in raw_citations
                          if isinstance(citation, str) and CITATION_RE.match(citation)] \
                 if isinstance(raw_citations, list) else []
