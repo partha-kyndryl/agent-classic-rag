@@ -34,11 +34,14 @@ def _truncate(text, limit):
 
 
 class DockerSandbox:
-    def __init__(self, corpus_dir, guides_dir=None, *, image="python:3.13-slim", timeout_s=30,
+    def __init__(self, corpus, guides_dir=None, *, image="python:3.13-slim", timeout_s=30,
                  memory="512m", cpus="1", pids_limit=64, tmp_size="64m", max_output_chars=16000):
-        self.corpus_dir = Path(corpus_dir).resolve()
+        """corpus: a folder mounted at /corpus, or {domain: folder} mounted at /corpus/<domain>."""
+        self.corpus = ({name: Path(p).resolve() for name, p in corpus.items()}
+                       if isinstance(corpus, dict) else Path(corpus).resolve())
         self.guides_dir = Path(guides_dir).resolve() if guides_dir is not None else None
-        for d in (self.corpus_dir, self.guides_dir):
+        folders = list(self.corpus.values()) if isinstance(self.corpus, dict) else [self.corpus]
+        for d in (*folders, self.guides_dir):
             if d is not None and not d.is_dir():
                 raise FileNotFoundError(f"not a directory: {d}")
         self.image, self.timeout_s, self.memory, self.cpus = image, timeout_s, memory, str(cpus)
@@ -59,7 +62,11 @@ class DockerSandbox:
         if self._work_dir is None:
             raise RuntimeError("use DockerSandbox as a context manager")
         name = f"hf-exec-{uuid.uuid4().hex[:12]}"
-        mounts = ["-v", f"{self.corpus_dir}:/corpus:ro"]
+        if isinstance(self.corpus, dict):
+            mounts = [a for name, p in sorted(self.corpus.items())
+                      for a in ("-v", f"{p}:/corpus/{name}:ro")]
+        else:
+            mounts = ["-v", f"{self.corpus}:/corpus:ro"]
         if self.guides_dir is not None:
             mounts += ["-v", f"{self.guides_dir}:/guides:ro"]
         cmd = ["docker", "run", "--rm", "-i", "--name", name, "--network=none", "--read-only",

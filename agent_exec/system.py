@@ -6,9 +6,11 @@ custodians' guides. No index, no chunking, no retrieval pipeline. Rungs differ o
   E3: E1 + consolidate each phase into one richer Python script
   E4: E2 + E3
   E5: E3 + strict abstention, atomic list items, exhaustive two-hop fan-out
+  E5-noguides: E5 with no /guides mounted (ablation)
 """
 import json
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from common.config import ROOT
@@ -16,17 +18,18 @@ from common.corpus import ensure_work_corpus
 from common.prompts import parse_answer
 from common.records import AnswerRecord, trace_file
 
-from .agent import build_system_prompt, run_agent
+from .agent import Run, build_system_prompt, run_agent
 from .sandbox import DockerSandbox
 
 SKILLS = Path(__file__).resolve().parent / "skills"
-RUNGS = ("E1", "E2", "E3", "E4", "E5")
+RUNGS = {"E1": ("E1", True), "E2": ("E2", True), "E3": ("E3", True), "E4": ("E4", True),
+         "E5": ("E5", True), "E5-noguides": ("E5", False)}  # rung -> (skill, guides mounted)
 
 
-def _skill(rung):
+def _rung(rung):
     if rung not in RUNGS:
         raise ValueError(f"unknown rung: {rung!r}")
-    return SKILLS / f"{rung}.md"
+    return RUNGS[rung]
 
 
 def normalize_citation(raw: str) -> str:
@@ -36,11 +39,45 @@ def normalize_citation(raw: str) -> str:
     return (doc[:-3] if doc.endswith(".md") else doc) + sep + para
 
 
+@dataclass
+class Outcome:
+    answer: object
+    citations: list
+    abstained: bool
+    run: Run
+    faq_hit: bool = False
+    prompt_chars: int = 0
+    latency_s: float = 0.0
+    trace: dict = field(default_factory=dict)
+
+
+def investigate(question, *, skill, corpus, guides, llm, model, acfg, purpose, faq=None) -> Outcome:
+    """Answer one question: a verified FAQ answer if one is fresh, otherwise the agent.
+
+    corpus is a folder, or {domain: folder} for a partitioned corpus; guides may be None.
+    """
+    start = time.monotonic()
+    hit = faq.lookup_exact(question) if faq is not None else None
+    if hit is not None:
+        return Outcome(hit["answer"], list(hit.get("citations", [])), False, Run(), faq_hit=True,
+                       latency_s=time.monotonic() - start)
+    prompt = build_system_prompt(SKILLS / f"{skill}.md", corpus, guides)
+    with DockerSandbox(corpus, guides, **acfg["sandbox"]) as sandbox:
+        run = run_agent(question, llm, model, sandbox, prompt, acfg["max_steps"],
+                        acfg["max_output_tokens"], purpose=purpose)
+    answer, citations, abstained = ("", [], False) if run.error else \
+        parse_answer(run.final_text, normalize=normalize_citation)
+    trace = {"question": question, "model": model, "system_prompt_chars": len(prompt),
+             "error": run.error, "final_text": run.final_text, "steps": run.steps}
+    return Outcome(answer, list(dict.fromkeys(citations)), abstained, run, prompt_chars=len(prompt),
+                   latency_s=time.monotonic() - start, trace=trace)
+
+
 def build(cfg, rung, ledger):
-    _skill(rung)
+    _, use_guides = _rung(rung)
     ensure_work_corpus(cfg)
     guides = ROOT / cfg["agent_exec"]["guides"]
-    if not guides.is_dir():
+    if use_guides and not guides.is_dir():
         raise FileNotFoundError(f"guides not built: {guides} (run preparation first)")
     ledger.log("holyfield", "build", "none_required", component="corpus", trigger="once",
                notes="no index: the agent reads the work corpus and guides at query time")
@@ -52,27 +89,18 @@ def sync(changes, cfg, rung, ledger):
 
 
 def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
+    skill, use_guides = _rung(rung)
     acfg = cfg["agent_exec"]
-    corpus, guides = ROOT / cfg["paths"]["work_corpus"], ROOT / acfg["guides"]
-    prompt = build_system_prompt(_skill(rung), corpus, guides)
     model = cfg["models"]["answer"]
-    start = time.monotonic()
-    with DockerSandbox(corpus, guides, **acfg["sandbox"]) as sandbox:
-        run = run_agent(question.question, llm, model, sandbox, prompt, acfg["max_steps"],
-                        acfg["max_output_tokens"], purpose=f"holyfield:{rung}:{question.id}")
-    latency = time.monotonic() - start
-
-    answer_, citations, abstained = ("", [], False) if run.error else \
-        parse_answer(run.final_text, normalize=normalize_citation)
-    citations = list(dict.fromkeys(citations))
+    out = investigate(question.question, skill=skill, corpus=ROOT / cfg["paths"]["work_corpus"],
+                      guides=ROOT / acfg["guides"] if use_guides else None, llm=llm, model=model,
+                      acfg=acfg, purpose=f"holyfield:{rung}:{question.id}")
     path = trace_file(cfg, "holyfield", rung, question.id)
-    path.write_text(json.dumps({"question": question.question, "rung": rung, "model": model,
-                                "system_prompt_chars": len(prompt), "error": run.error,
-                                "final_text": run.final_text, "steps": run.steps},
-                               indent=2, ensure_ascii=False))
+    path.write_text(json.dumps({**out.trace, "rung": rung}, indent=2, ensure_ascii=False))
+    run = out.run
     return AnswerRecord(question_id=question.id, system="holyfield", rung=rung,
-                        split=question.split, answer=answer_, citations=citations,
-                        abstained=abstained, llm_calls=run.llm_calls, tool_calls=run.tool_calls,
+                        split=question.split, answer=out.answer, citations=out.citations,
+                        abstained=out.abstained, llm_calls=run.llm_calls, tool_calls=run.tool_calls,
                         input_tokens=run.input_tokens, output_tokens=run.output_tokens,
-                        cost_usd=run.cost_usd, latency_s=latency, model=model, error=run.error,
-                        trace_path=str(path))
+                        cost_usd=run.cost_usd, latency_s=out.latency_s, model=model,
+                        error=run.error, trace_path=str(path))

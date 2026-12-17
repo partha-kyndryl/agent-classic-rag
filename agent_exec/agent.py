@@ -44,20 +44,30 @@ def _dir_summary(root: Path, mount: str) -> str:
     return "\n".join(lines)
 
 
-def build_system_prompt(skill_path: Path, corpus_dir: Path, guides_dir: Path | None) -> str:
-    """Skill + a map of the mounted folders + the corpus overview guide, if there is one."""
+def _domains_summary(domains: dict) -> str:
+    lines = ["/corpus:"]
+    for name, path in sorted(domains.items()):
+        count = sum(1 for p in Path(path).rglob("*") if p.is_file() and not p.name.startswith("."))
+        lines.append(f"  /corpus/{name}/ -> {count} files")
+    return "\n".join(lines)
+
+
+def build_system_prompt(skill_path: Path, corpus, guides_dir: Path | None) -> str:
+    """Skill + a map of the mounted folders + the domain registry and corpus overview guide, if
+    present. corpus is one folder, or {domain: folder} for a partitioned (Data Mesh) corpus."""
     env = ["# Sandbox Environment",
            "You have read-only access to `/corpus` and `/guides`, and ephemeral write access to `/work`."
            if guides_dir is not None else
            "You have read-only access to `/corpus` (no `/guides` mounted), and ephemeral write access to `/work`.",
            "Available runtimes: `python3` (standard library) and `bash` (`grep`, `awk`, `sed`, `find`, `sort`, `wc`).",
-           "", _dir_summary(Path(corpus_dir), "corpus")]
+           "", _domains_summary(corpus) if isinstance(corpus, dict) else _dir_summary(Path(corpus), "corpus")]
     if guides_dir is not None:
         env += ["", _dir_summary(Path(guides_dir), "guides")]
     parts = [Path(skill_path).read_text().strip(), "\n".join(env)]
-    overview = Path(guides_dir) / "corpus_guide.md" if guides_dir is not None else None
-    if overview is not None and overview.is_file():
-        parts.append("# Corpus Overview Guide\n\n" + overview.read_text().strip())
+    for name, heading in (("registry.md", "# Sub-Domain Registry"), ("corpus_guide.md", "# Corpus Overview Guide")):
+        path = Path(guides_dir) / name if guides_dir is not None else None
+        if path is not None and path.is_file():
+            parts.append(f"{heading}\n\n" + path.read_text().strip())
     return "\n\n---\n\n".join(parts)
 
 
