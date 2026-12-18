@@ -79,3 +79,14 @@ def test_closed_book_answers_without_any_corpus(cfg):
     assert isinstance(rec, AnswerRecord) and rec.answer == "Use the Products tab" and rec.system == "closedbook"
     sent = fake.calls[0]
     assert "toolConfig" not in sent and "How do I add a product?" in sent["messages"][0]["content"][0]["text"]
+
+
+def test_closed_book_record_carries_cached_tokens(cfg):
+    from common.ledger import Ledger
+    from common.llm import LLM
+    from common.questions import Question
+    fake = ScriptedBedrock([final('{"answer": "x", "citations": []}')],
+                           usage={"inputTokens": 10, "cacheReadInputTokens": 30, "outputTokens": 5})
+    q = Question(id="q1", question="?", tier="1doc", bucket="stable", split="test")
+    rec = closedbook.answer(q, "C0", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert (rec.input_tokens, rec.cache_read_tokens, rec.cache_write_tokens) == (40, 30, 0)

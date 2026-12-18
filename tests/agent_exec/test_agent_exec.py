@@ -206,3 +206,13 @@ def test_folder_map_counts_nested_domain_subdomain_files(tmp_path):
         for i in range(n):
             (tmp_path / "commerce" / sub / f"d{i}.md").write_text("x")
     assert "/corpus/commerce/ -> 13 files" in _dir_summary(tmp_path, "corpus")
+
+
+def test_records_carry_cached_input_tokens_separately(setup):
+    cfg, _ = setup
+    fake = ScriptedBedrock([tool('{"command": "ls /corpus"}'),
+                            final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}')],
+                           usage={"inputTokens": 100, "cacheReadInputTokens": 900, "cacheWriteInputTokens": 50,
+                                  "outputTokens": 10})
+    rec = system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert (rec.input_tokens, rec.cache_read_tokens, rec.cache_write_tokens) == (2100, 1800, 100)

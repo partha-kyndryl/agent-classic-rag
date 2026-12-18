@@ -19,6 +19,8 @@ class Usage:
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     cost: float = 0.0
 
     def ask(self, llm, ledger, model, purpose, prompt, system=None):
@@ -29,6 +31,8 @@ class Usage:
         self.calls += 1
         self.input_tokens += result.input_tokens
         self.output_tokens += result.output_tokens
+        self.cache_read_tokens += result.cache_read_tokens
+        self.cache_write_tokens += result.cache_write_tokens
         self.cost += result.cost_usd
         return result
 
@@ -225,5 +229,6 @@ def run_answer(question, rung, cfg, llm, ledger):
         answer=answer, citations=citations, abstained=abstained, llm_calls=usage.calls,
         tool_calls=0, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
         cost_usd=usage.cost, latency_s=trace["latency_s"], model=cfg["models"]["answer"],
-        trace_path=str(path),
+        trace_path=str(path), cache_read_tokens=usage.cache_read_tokens,
+        cache_write_tokens=usage.cache_write_tokens,
     )

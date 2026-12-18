@@ -325,3 +325,18 @@ def test_swapping_the_query_reranker_does_not_rebuild_the_index(cfg, work, bedro
     cfg["models"]["rerank"] = "us.openai.gpt-6-luna"  # evaluation.run --rerank-model
     system.build(cfg, "R3", ledger)
     assert path.stat().st_mtime_ns == mtime and len(bedrock.calls) == calls
+
+
+def test_usage_totals_carry_cached_input_tokens(cfg):
+    from classic_rag.answer import Usage
+    from common.ledger import Ledger
+    from common.llm import LLMResult
+
+    class OneCall:
+        def converse(self, *a, **kw):
+            return LLMResult("ok", {}, 1000, 5, 0.001, 0.1, cache_read_tokens=800, cache_write_tokens=100)
+
+    usage = Usage()
+    usage.ask(OneCall(), Ledger(cfg), cfg["models"]["answer"], "answer_llm", "q")
+    usage.ask(OneCall(), Ledger(cfg), cfg["models"]["answer"], "answer_llm", "q")
+    assert (usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (2000, 1600, 200)

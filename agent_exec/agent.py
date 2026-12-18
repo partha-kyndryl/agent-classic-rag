@@ -93,6 +93,8 @@ class Run:
     tool_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     cost_usd: float = 0.0
     error: str | None = None
     steps: list = field(default_factory=list)
@@ -110,12 +112,15 @@ def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_token
         run.llm_calls += 1
         run.input_tokens += res.input_tokens
         run.output_tokens += res.output_tokens
+        run.cache_read_tokens += res.cache_read_tokens
+        run.cache_write_tokens += res.cache_write_tokens
         run.cost_usd += res.cost_usd
         content = res.raw["output"]["message"]["content"]
         reasoning = "\n".join(b["reasoningContent"].get("reasoningText", {}).get("text", "")
                               for b in content if "reasoningContent" in b)
         record = {"step": step, "stop_reason": res.raw.get("stopReason", ""),
                   "input_tokens": res.input_tokens, "output_tokens": res.output_tokens,
+                  "cache_read_tokens": res.cache_read_tokens, "cache_write_tokens": res.cache_write_tokens,
                   "cost_usd": res.cost_usd, "latency_s": round(res.latency_s, 3),
                   "reasoning": reasoning, "text": res.text, "executions": []}
         run.steps.append(record)

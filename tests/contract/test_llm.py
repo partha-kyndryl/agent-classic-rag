@@ -90,6 +90,7 @@ def test_prompt_cache_tokens_are_counted_and_priced(cfg):
     # 100*2.20 + 1000*0.11 + 200*2.75 + 10*11.00, per 1M
     assert r.cost_usd == pytest.approx(0.00099)
     assert r.input_tokens == 1300
+    assert (r.cache_read_tokens, r.cache_write_tokens) == (1000, 200)
 
 
 def test_model_options_shape_the_request(cfg, fake):
