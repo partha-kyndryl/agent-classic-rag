@@ -27,6 +27,8 @@ class AnswerRecord:
     model: str
     error: Optional[str] = None
     trace_path: Optional[str] = None
+    cache_read_tokens: int = 0   # included in input_tokens
+    cache_write_tokens: int = 0  # included in input_tokens
 
     def __post_init__(self):
         if self.system not in VALID_SYSTEMS:

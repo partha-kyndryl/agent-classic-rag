@@ -20,6 +20,8 @@ class LLMResult:
     output_tokens: int
     cost_usd: float
     latency_s: float
+    cache_read_tokens: int = 0   # part of input_tokens, priced at the cache-read rate
+    cache_write_tokens: int = 0  # part of input_tokens, priced at the cache-write rate
 
 
 def _is_retryable(exc: Exception) -> bool:
@@ -135,7 +137,8 @@ class LLM:
         self._record_spend(resolved, purpose, input_tokens + output_tokens, cost)
 
         return LLMResult(text=text, raw=raw, input_tokens=input_tokens, output_tokens=output_tokens,
-                          cost_usd=cost, latency_s=latency_s)
+                          cost_usd=cost, latency_s=latency_s,
+                          cache_read_tokens=cache_read, cache_write_tokens=cache_write)
 
     def embed(self, texts, purpose=None):
         model = self.cfg["models"]["embed"]

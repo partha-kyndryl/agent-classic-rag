@@ -138,4 +138,5 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
                         abstained=out.abstained, llm_calls=run.llm_calls, tool_calls=run.tool_calls,
                         input_tokens=run.input_tokens, output_tokens=run.output_tokens,
                         cost_usd=run.cost_usd, latency_s=out.latency_s, model=model,
-                        error=run.error, trace_path=str(path))
+                        error=run.error, trace_path=str(path),
+                        cache_read_tokens=run.cache_read_tokens, cache_write_tokens=run.cache_write_tokens)

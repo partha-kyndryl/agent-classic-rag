@@ -24,4 +24,5 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
     return AnswerRecord(question_id=question.id, system="closedbook", rung=rung, split=question.split,
                         answer=answer, citations=[], abstained=abstained, llm_calls=1, tool_calls=0,
                         input_tokens=res.input_tokens, output_tokens=res.output_tokens,
-                        cost_usd=res.cost_usd, latency_s=res.latency_s, model=model)
+                        cost_usd=res.cost_usd, latency_s=res.latency_s, model=model,
+                        cache_read_tokens=res.cache_read_tokens, cache_write_tokens=res.cache_write_tokens)
