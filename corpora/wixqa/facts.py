@@ -44,7 +44,7 @@ def split_facts(question: str, answer: str, llm: LLM, model: str, qid: str) -> l
     """Atomic facts for one answer. One retry on a bad or empty reply, then ValueError."""
     messages = [{"role": "user", "content": [{"text": f"Question: {question}\n\nAnswer: {answer}"}]}]
     for attempt in range(2):
-        res = llm.converse(model, messages, system=SYSTEM, max_tokens=512, purpose=f"wixqa:facts:{qid}")
+        res = llm.converse(model, messages, system=[{"text": SYSTEM}], purpose=f"wixqa:facts:{qid}")
         facts = _facts(res.text)
         if facts:
             return facts[:MAX_FACTS]

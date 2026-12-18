@@ -7,7 +7,7 @@ import pytest
 from common.config import load_config
 from common.llm import LLM
 from corpora.wixqa import schema
-from corpora.wixqa.facts import build_packets, split_facts
+from corpora.wixqa.facts import SYSTEM, build_packets, split_facts
 
 
 class ScriptedBedrock:
@@ -51,7 +51,8 @@ def test_the_question_answer_and_purpose_reach_the_model(cfg, tmp_path):
     call = fake.calls[0]
     assert "How do I add products?" in json.dumps(call["messages"])
     assert "Go to Products and click +." in json.dumps(call["messages"])
-    assert call["system"] and call["inferenceConfig"]["maxTokens"] > 0
+    assert call["system"] == [{"text": SYSTEM}]
+    assert call["inferenceConfig"]["maxTokens"] >= cfg["inference"]["max_output_tokens"]
     rows = [json.loads(line) for line in open(cfg["budget"]["spend_log"])]
     assert rows[0]["purpose"] == "wixqa:facts:wix-e-001"
 
