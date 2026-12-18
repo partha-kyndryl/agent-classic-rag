@@ -38,7 +38,7 @@ inference:
   max_retries: 2
 
 budget:
-  hard_stop_usd: 40.0        # projected cumulative spend across all runs
+  hard_stop_usd: 75.0        # projected cumulative spend across all runs
   spend_log: runs/spend.jsonl
 
 paths:

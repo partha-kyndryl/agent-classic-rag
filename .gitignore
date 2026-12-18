@@ -9,3 +9,4 @@ runs/
 *.egg-info/
 data/holdout_questions.json
 data/author_*
+data/wixqa
