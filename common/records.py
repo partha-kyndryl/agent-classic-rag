@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
 
-VALID_SYSTEMS = {"tyson", "holyfield", "grep", "oracle"}
+VALID_SYSTEMS = {"tyson", "holyfield", "grep", "oracle", "closedbook"}
 CITATION_RE = re.compile(r"^[A-Za-z0-9_.\-]+(#p\d+)?$")
 
 
