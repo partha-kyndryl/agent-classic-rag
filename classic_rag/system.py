@@ -76,7 +76,7 @@ def _contextualize(chunks, documents, llm, model, path, operation, workers=1):
             "Use only the document and return only the context.\n\n"
             f"Document ({chunk.doc_id}):\n{document}\n\nExcerpt:\n{chunk.text}"
         )
-        result = llm.converse("rerank", [{"role": "user", "content": [{"text": prompt}]}],
+        result = llm.converse(model, [{"role": "user", "content": [{"text": prompt}]}],
                               purpose="contextualize_chunks", max_tokens=128)
         with cost_lock:
             operation.cost_usd += result.cost_usd
@@ -115,7 +115,7 @@ def _update(index, documents, removed_docs, cfg, settings, path, ledger, phase):
     llm = LLM(cfg)
     if settings.contextual:
         with op("contextualize_chunks", "context cache", (str(path.parent / "contexts"),)) as step:
-            _contextualize(chunks, documents, llm, cfg["models"]["rerank"], path, step, settings.workers)
+            _contextualize(chunks, documents, llm, cfg["models"]["context"], path, step, settings.workers)
     embed_operation = "embed_corpus" if building else "embed_changes"
     with op(embed_operation, "embed") as step:
         texts = [c.search_text for c in chunks.values()]
@@ -151,7 +151,7 @@ def build(cfg, rung, ledger):
                 "chunk_tokens": settings.chunk_tokens,
                 "overlap": settings.overlap,
                 "embed_model": cfg["models"]["embed"],
-                "context_model": cfg["models"]["rerank"] if settings.contextual else None,
+                "context_model": cfg["models"]["context"] if settings.contextual else None,
             }
             if read_manifest(path) == manifest:
                 return

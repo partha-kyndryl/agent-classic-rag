@@ -314,3 +314,14 @@ def test_evaluation_runner_wiring_with_fake_llm(cfg, work, bedrock, tmp_path, mo
     assert record.abstained
     assert record.answer == "INSUFFICIENT_EVIDENCE"
     assert record.llm_calls == 2
+
+
+def test_swapping_the_query_reranker_does_not_rebuild_the_index(cfg, work, bedrock):
+    ledger = Ledger(cfg)
+    system.build(cfg, "R3", ledger)
+    path = snapshot_path(cfg, rung_config("R3"))
+    mtime, calls = path.stat().st_mtime_ns, len(bedrock.calls)
+    assert {c["modelId"] for c in bedrock.calls if "messages" in c} == {cfg["models"]["context"]}
+    cfg["models"]["rerank"] = "us.openai.gpt-6-luna"  # evaluation.run --rerank-model
+    system.build(cfg, "R3", ledger)
+    assert path.stat().st_mtime_ns == mtime and len(bedrock.calls) == calls

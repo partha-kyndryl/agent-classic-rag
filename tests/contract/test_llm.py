@@ -104,3 +104,11 @@ def test_encrypted_reasoning_bytes_can_be_sent_back(cfg, fake):
     turn = {"role": "assistant", "content": [{"reasoningContent": {"redactedContent": b"\x00\x01"}}]}
     LLM(cfg, client=fake).converse("answer", MSG + [turn] + MSG, purpose="x")
     assert fake.calls[0]["messages"][1] == turn
+
+
+def test_model_default_output_limit_applies_only_when_the_call_sets_none(cfg, fake):
+    llm = LLM(cfg, client=fake)
+    llm.converse("us.openai.gpt-6.2-sol", MSG, purpose="x")
+    llm.converse("us.openai.gpt-6.2-sol", MSG, max_tokens=100, purpose="x")
+    llm.converse("answer", MSG, purpose="x")
+    assert [c["inferenceConfig"]["maxTokens"] for c in fake.calls] == [8192, 100, 2048]
