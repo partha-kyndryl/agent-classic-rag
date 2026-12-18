@@ -8,7 +8,9 @@ import argparse
 import ast
 import json
 import random
+import re
 import shutil
+import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,7 +23,10 @@ def _read_jsonl(path) -> list[dict]:
 
 
 def _slug(url: str) -> str:
-    return urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1].lower()
+    """The URL's last segment as a citable id: ASCII letters, digits and single dashes."""
+    raw = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1].lower()
+    ascii_ = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode()
+    return re.sub(r"-{2,}", "-", re.sub(r"[^a-z0-9-]+", "-", ascii_)).strip("-")
 
 
 def _docs(kb_rows, classify) -> list[dict]:

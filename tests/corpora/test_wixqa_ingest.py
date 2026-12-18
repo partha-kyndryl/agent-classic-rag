@@ -127,3 +127,14 @@ def test_slug_collisions_get_a_wix_id_suffix_and_paragraphs_split(tmp_path):
     assert _rels(out / "corpus") == {"commerce/wix_stores/shared-aaaaaa.md", "commerce/wix_stores/shared-bbbbbb.md"}
     _, body = schema.parse_doc((out / "corpus/commerce/wix_stores/shared-aaaaaa.md").read_text())
     assert body == "# First\n\nline one\n\nline two\n\nline three"
+
+
+def test_slugs_are_citable_ascii_ids():
+    from common.records import CITATION_RE
+    from corpora.wixqa.ingest import _slug
+    for url, want in (("https://x/en/article/connecting\xa0skrill-wallet", "connecting-skrill-wallet"),
+                      ("https://x/a/displaying-360°-videos", "displaying-360-videos"),
+                      ("https://x/a/lei-geral-de-proteção-de-dados", "lei-geral-de-protecao-de-dados"),
+                      ("https://x/a/one-click\ufeff", "one-click"),
+                      ("https://x/a/Adding-Products/", "adding-products")):
+        assert _slug(url) == want and CITATION_RE.match(f"{want}#p3")
