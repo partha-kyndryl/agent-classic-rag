@@ -111,3 +111,22 @@ def test_run_cli_can_swap_the_answer_model(tmp_path):
                         "--out", str(out)], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert next(read_jsonl(out)).model == "us.openai.gpt-6.2-sol"
+
+
+def test_run_can_swap_the_rerank_model(tmp_path, monkeypatch):
+    from evaluation import run
+    from tests.contract import dummy_system
+    seen = {}
+    original = dummy_system.answer
+
+    def answer(question, rung, cfg, llm, ledger):
+        seen["models"] = dict(cfg["models"])
+        return original(question, rung, cfg, llm, ledger)
+
+    monkeypatch.setattr(dummy_system, "answer", answer)
+    monkeypatch.setenv("DUMMY_TRACE_ROOT", str(tmp_path))
+    run.main(["--system-module", "tests.contract.dummy_system", "--rung", "D0", "--split", "dev",
+              "--limit", "1", "--answer-model", "us.openai.gpt-6.2-sol",
+              "--rerank-model", "us.openai.gpt-6-luna", "--out", str(tmp_path / "o.jsonl")])
+    assert seen["models"]["answer"] == "us.openai.gpt-6.2-sol"
+    assert seen["models"]["rerank"] == "us.openai.gpt-6-luna"

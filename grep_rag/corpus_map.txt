@@ -1,0 +1,8 @@
+faults/          353 files  tokens median 148, p90 293, max 6,395
+  headings in >=30% of files: Incident Description, Analysis, Handling, Retrospective (96%)
+  labelled fields '- **X:**' in >=30%: System, Reporter, Time, Symptom, Handlers, Impact scope, Root cause, Steps (95-97%), Secondary issues (90%)
+knowledge_base/  794 files  tokens median 856, p90 3,405, max 42,353
+  headings in >=30% of files: none (documents vary)
+reports/        1,194 files  tokens median 486, p90 1,287, max 4,773
+  headings in >=30% of files: Next Week's Plan (68%), Coordination and Help Needed (62%), This Week's Work (61%)
+  frontmatter keys: report_time, report_date, document_type, authors (100%), department (92%)

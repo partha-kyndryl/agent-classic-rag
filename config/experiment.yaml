@@ -8,6 +8,7 @@ aws:
 models:
   answer: openai.gpt-oss-120b-1:0      # both systems
   rerank: openai.gpt-oss-20b-1:0       # Tyson R2+ listwise LLM rerank
+  context: openai.gpt-oss-20b-1:0      # Tyson R3+ chunk contexts, written once at index build
   judge: openai.gpt-oss-120b-1:0       # free-text fact_match only, blind
   embed: amazon.titan-embed-text-v2:0  # Tyson only
 allowed_models:
@@ -25,10 +26,11 @@ pricing_per_mtok:
   us.openai.gpt-6.2-sol: {input: 2.20, output: 11.00, cache_read: 0.11, cache_write: 2.75}
   us.openai.gpt-6-luna: {input: 0.11, output: 0.55, cache_read: 0.011, cache_write: 0.1375}
 
-# Per-model request settings. The gpt-6 models take a reasoning effort and no temperature.
+# Per-model request settings. The gpt-6 models take a reasoning effort and no temperature;
+# max_output_tokens is their default when a call sets no limit (reasoning counts as output).
 model_options:
-  us.openai.gpt-6.2-sol: {temperature: false, additional_fields: {reasoning: {effort: medium}}}
-  us.openai.gpt-6-luna: {temperature: false, additional_fields: {reasoning: {effort: medium}}}
+  us.openai.gpt-6.2-sol: {temperature: false, max_output_tokens: 8192, additional_fields: {reasoning: {effort: medium}}}
+  us.openai.gpt-6-luna: {temperature: false, max_output_tokens: 4096, additional_fields: {reasoning: {effort: medium}}}
 
 inference:
   temperature: 0
@@ -92,6 +94,7 @@ grep:
   max_output_tokens: 16000 # gpt-oss reasoning counts as output
   chars_per_token: 4       # G1-G3 only: estimate used for the overflow check
   framing_tokens: 71       # G3x, G3.1: Bedrock's chat framing, measured constant on all 37 G3 calls
+  b3_model: openai.gpt-oss-120b-1:0  # B5's term choice (B3); every B5 run used gpt-oss-120b here
   bm25f:                   # G3.1 ranking: textbook defaults, frozen before any G3.1 run
     k1: 1.2
     b: 0.75

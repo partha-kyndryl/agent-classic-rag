@@ -99,12 +99,13 @@ class LLM:
     def converse(self, model, messages, system=None, tools=None, max_tokens=None, purpose=None):
         resolved = self._resolve(model)
         price = self.cfg["pricing_per_mtok"][resolved]
-        max_tok = max_tokens or self.cfg["inference"]["max_output_tokens"]
+        options = self.cfg.get("model_options", {}).get(resolved, {})
+        max_tok = (max_tokens or options.get("max_output_tokens")
+                   or self.cfg["inference"]["max_output_tokens"])
 
         in_chars = len(json.dumps({"messages": messages, "system": system, "tools": tools}, default=str))
         self._check_budget(in_chars, max_tok, price)
 
-        options = self.cfg.get("model_options", {}).get(resolved, {})
         inference = {"maxTokens": max_tok}
         if options.get("temperature", True) is not False:
             inference["temperature"] = self.cfg["inference"]["temperature"]
