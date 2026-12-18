@@ -33,7 +33,7 @@ def _dir_summary(root: Path, mount: str) -> str:
         if entry.name.startswith("."):
             continue
         if entry.is_dir():
-            files = sorted(p for p in entry.iterdir() if p.is_file() and not p.name.startswith("."))
+            files = sorted(p for p in entry.rglob("*") if p.is_file() and not p.name.startswith("."))
             if len(files) <= 10:
                 names = ", ".join(f"{f.name} ({f.stat().st_size:,} B)" for f in files)
                 lines.append(f"  /{mount}/{entry.name}/ -> {names}")

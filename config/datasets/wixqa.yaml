@@ -8,8 +8,10 @@ paths:
   results: results/wixqa
   questions: data/wixqa/selected_questions.json
   ops_ledger: runs/wixqa/ops_ledger.jsonl
+guides:
+  out: runs/wixqa/guides               # custodian guides, read by Tyson R3G
 agent_exec:
-  guides: runs/wixqa/guides
+  guides: runs/wixqa/guides             # mounted read-only at /guides for Holyfield
 custodians:                              # domain folder -> custodian; see corpora/wixqa/schema.py
   site_building: site_building
   commerce: commerce

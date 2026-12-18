@@ -197,3 +197,12 @@ PY""")
         slow = sb.run("sleep 10")
         assert slow.timed_out and slow.exit_code == 124
     assert not work.exists()
+
+
+def test_folder_map_counts_nested_domain_subdomain_files(tmp_path):
+    from agent_exec.agent import _dir_summary
+    for sub, n in (("wix_stores", 7), ("wix_payments", 6)):
+        (tmp_path / "commerce" / sub).mkdir(parents=True)
+        for i in range(n):
+            (tmp_path / "commerce" / sub / f"d{i}.md").write_text("x")
+    assert "/corpus/commerce/ -> 13 files" in _dir_summary(tmp_path, "corpus")
