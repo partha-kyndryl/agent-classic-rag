@@ -59,7 +59,7 @@ def build_system_prompt(skill_path: Path, corpus, guides_dir: Path | None) -> st
            "You have read-only access to `/corpus` and `/guides`, and ephemeral write access to `/work`."
            if guides_dir is not None else
            "You have read-only access to `/corpus` (no `/guides` mounted), and ephemeral write access to `/work`.",
-           "Available runtimes: `python3` (standard library) and `bash` (`grep`, `awk`, `sed`, `find`, `sort`, `wc`).",
+           "Available runtimes: `python3` (standard library and PyYAML) and `bash` (`grep`, `awk`, `sed`, `find`, `sort`, `wc`).",
            "", _domains_summary(corpus) if isinstance(corpus, dict) else _dir_summary(Path(corpus), "corpus")]
     if guides_dir is not None:
         env += ["", _dir_summary(Path(guides_dir), "guides")]
@@ -98,7 +98,9 @@ class Run:
     steps: list = field(default_factory=list)
 
 
-def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_tokens, purpose) -> Run:
+def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_tokens, purpose,
+              check=None) -> Run:
+    """check(final_text) returns a problem to send back once, or None to accept the answer."""
     run = Run()
     system = [{"text": system_prompt}]
 
@@ -120,13 +122,23 @@ def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_token
         return res, content, record
 
     messages = [{"role": "user", "content": [{"text": question}]}]
+    stop_note, rechecked = "Step limit reached.", False
     try:
         for step in range(1, max_steps + 1):
             res, content, record = call(messages, [RUN_BASH], step)
             uses = [b["toolUse"] for b in content if "toolUse" in b]
             if not uses:
-                run.final_text = res.text
-                return run
+                if not res.text.strip():  # an empty reply: answer from what the commands printed
+                    stop_note = "Your last reply was empty."
+                    break
+                problem = None if check is None or rechecked else check(res.text)
+                if problem is None:
+                    run.final_text = res.text
+                    return run
+                rechecked, record["check"] = True, problem  # one chance to fix it, tools still on
+                messages += [{"role": "assistant", "content": content},
+                             {"role": "user", "content": [{"text": problem}]}]
+                continue
             kept = []
             for b in content:
                 if "toolUse" in b:
@@ -149,14 +161,14 @@ def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_token
                                                "status": "error" if ex.exit_code else "success"}})
             messages.append({"role": "user", "content": results})
 
-        # Step limit: one last call, without tools, over everything the commands printed.
+        # Step limit or empty reply: one last call, without tools, over everything the commands printed.
         evidence = [f"Original question: {question}", "", "Gathered execution outputs:"]
         for s in run.steps:
             for ex in s["executions"]:
                 evidence.append(f"--- Step {s['step']} (exit={ex['exit_code']}) ---\n"
                                 f"Code:\n{ex['command']}\nStdout:\n{ex['stdout']}\n"
                                 + (f"Stderr:\n{ex['stderr']}\n" if ex["stderr"] else ""))
-        evidence.append("Step limit reached. Provide your final JSON answer now using ONLY verified "
+        evidence.append(f"{stop_note} Provide your final JSON answer now using ONLY verified "
                         "evidence above, or reply INSUFFICIENT_EVIDENCE.")
         res, _, record = call([{"role": "user", "content": [{"text": "\n".join(evidence)}]}], None,
                               max_steps + 1)
