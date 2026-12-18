@@ -1,0 +1,92 @@
+# Document-update test for the frontier-model systems (E5, R3G on gpt-6.2-sol).
+# Every question here was answered correctly by both systems before any change (dev split),
+# so a miss after the change is about the update, not the question.
+# fresh_ok: expect_after appears in the new answer and expect_before does not.
+
+# Edit a value in place
+# U1 is not a valid test: three other documents, and line 38 of the same file, still state
+# manager|worker|all. Kept so the published run is reproducible; excluded from the write-up.
+- id: U1-modify-list
+  kind: modify
+  question_id: s7so-l1-0375
+  path: knowledge_base/gitlab_2027-05-27_na_b5023fbf.md
+  old: "- Supported ServiceRole values are manager, worker, and all."
+  new: "- Supported ServiceRole values are manager, worker, gateway, and all."
+  expect_after: gateway
+- id: U2-modify-value
+  kind: modify
+  question_id: s7so-l1-0349
+  path: knowledge_base/kb_doc_2027-06-04_na_4152ef38.md
+  old: "- In user pod logs, look for `CUDA error: out of memory`."
+  new: "- In user pod logs, look for `NCCL WARN Call to ibv_create_qp failed`."
+  expect_after: ibv_create_qp
+  expect_before: out of memory
+- id: U3-modify-add-person
+  kind: modify
+  question_id: s7so-l1-0034
+  path: faults/kb_doc_2027-06-04_na_c8488df7.md
+  old: "- **Handlers:** Jason Irwin, Vince Parker"
+  new: "- **Handlers:** Jason Irwin, Vince Parker, Mia Rowe"
+  expect_after: Mia Rowe
+# Change one side of a two-document intersection
+- id: U4-modify-break-overlap
+  kind: modify
+  question_id: s7so-l2-0161
+  path: faults/kb_doc_2027-06-04_na_1c3a16b1.md
+  old: "- **Handlers:** Jason Monroe, Jason Drake"
+  new: "- **Handlers:** Jason Monroe, Nora Quinn"
+  expect_before: Jason Drake
+- id: U5-modify-grow-overlap
+  kind: modify
+  question_id: s7so-l2-0150
+  path: faults/kb_doc_2027-06-04_na_94766c58.md
+  old: "- **Handlers:** Ivan Monroe, Luna Dawson"
+  new: "- **Handlers:** Ivan Monroe, Luna Dawson, Leon Grant"
+  expect_after: Leon Grant
+# A new document supersedes an old fact
+- id: U6-add-supersede
+  kind: add
+  question_id: s7so-l3-0271
+  path: knowledge_base/kb_doc_2027-07-01_na_5b1e7c40.md
+  content: |
+    # Belbrook Data storage migration
+
+    - As of 2027-07-01, Belbrook Data is served by the HALDORA-CEPH project.
+
+    - Belbrook Data moved off DALIANTIS-NFS at the June cut-over; DALIANTIS-NFS no longer serves Belbrook Data.
+
+    - HALDORA-CEPH is run by the Storage Platform Dept.
+  expect_after: HALDORA-CEPH
+- id: U7-add-newer-report
+  kind: add
+  question_id: s7so-l3-0161
+  path: reports/report_2027-07-03_Mia-Walsh_7f3a91c2.md
+  content: |
+    ---
+    document_type: "report"
+    report_date: "2027-07-03"
+    report_time: "2027-07-03T22:10:00+08:00"
+    authors:
+      - "Mia Walsh"
+    department: "Science AI Dept"
+    ---
+    ## This Week's Work
+
+    Coruella moved with Mia Walsh's team into the Science AI Dept this week, after the reorganisation announced on 2027-07-01. The XANA backfill analysis for Coruella is complete, and the closed-source results are now in the comparison table.
+  expect_after: Science AI
+# The only source is deleted
+- id: U8-delete-incident
+  kind: delete
+  question_id: s7so-l1-0034
+  path: faults/kb_doc_2027-06-04_na_c8488df7.md
+  expect_before: Vince Parker
+- id: U9-delete-runbook
+  kind: delete
+  question_id: s7so-l1-0360
+  path: knowledge_base/kb_doc_2027-06-04_na_34eb889f.md
+  expect_before: ssh
+- id: U10-delete-one-side
+  kind: delete
+  question_id: s7so-l2-0183
+  path: faults/kb_doc_2027-06-04_na_5f88093c.md
+  expect_before: Elena Foster

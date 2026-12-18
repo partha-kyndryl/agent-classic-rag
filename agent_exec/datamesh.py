@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import json
 import random
+import shutil
 from pathlib import Path
+
+from common.config import ROOT
 
 SYNTHETIC_DOMAINS: list[tuple[str, str, str, str]] = [
     ("hr_benefits", "HR Total Rewards", "Employee PTO, leave policies, medical plans, retirement, involuntary separation packages", "PTO, COBRA, 401k, separation, severance, parental leave"),
@@ -106,7 +109,7 @@ def build_datamesh_20(root: Path, entlore_corpus: Path, docs_per_synthetic_domai
         "",
         "| Sub-Domain (`/corpus/<name>/`) | Owner | Scope & Key Entities |",
         "|---|---|---|",
-        "| `knowledge_base` | Engineering Platform | Architecture docs, SOPs, project/campaign records, systems (`DALIANTIS`, `nexeova`, `KELH`, `Aurfell`, `Antares`, `Rigel`, `Cororia`, `Pexieon`) |",
+        "| `knowledge_base` | Engineering Platform | Architecture docs, SOPs, runbooks, repository notes, project and campaign records |",
         "| `reports` | Engineering Teams | Biweekly individual/team progress reports, authors, project milestones, OKRs, customer onboardings |",
         "| `faults` | Site Reliability / Ops | Production incident postmortems, responders, affected systems, root causes |",
     ]
@@ -188,3 +191,15 @@ def _plant_enterprise_test_docs(corpus_root: Path) -> None:
         encoding="utf-8",
     )
 
+
+
+def mesh_corpus(cfg) -> tuple[dict[str, Path], Path]:
+    """The 20-domain corpus under runs/suite/datamesh_20: EntLORE's collections mounted from the work
+    corpus, 17 synthetic domains, the registry, and EntLORE's own guides beside the domain guides."""
+    root = ROOT / cfg["paths"]["runs"] / "suite" / "datamesh_20"
+    mounts = build_datamesh_20(root, ROOT / cfg["paths"]["work_corpus"])
+    for sub in ("incidents", "knowledge_base", "reports"):
+        dst = root / "guides" / sub
+        if not dst.exists():
+            shutil.copytree(ROOT / cfg["agent_exec"]["guides"] / sub, dst)
+    return mounts, root / "guides"

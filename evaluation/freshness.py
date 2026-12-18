@@ -152,6 +152,8 @@ def main(argv=None):
     group.add_argument("--system-module")
     ap.add_argument("--rung", required=True)
     ap.add_argument("--mutations", required=True)
+    ap.add_argument("--answer-model", help="override models.answer, e.g. us.openai.gpt-6.2-sol")
+    ap.add_argument("--rerank-model", help="override models.rerank, e.g. us.openai.gpt-6-luna")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
@@ -161,6 +163,10 @@ def main(argv=None):
 
     cfg = load_config()
     cfg["run_name"] = run_name(Path(args.out).stem)
+    if args.answer_model:
+        cfg["models"]["answer"] = args.answer_model
+    if args.rerank_model:
+        cfg["models"]["rerank"] = args.rerank_model
     ledger = Ledger(cfg)
     llm = LLM(cfg)
 

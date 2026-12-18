@@ -22,7 +22,7 @@ from pathlib import Path
 from common.config import ROOT, load_config
 from common.llm import LLM
 
-from .datamesh import build_datamesh_20
+from .datamesh import mesh_corpus
 from .faq import FAQStore
 from .normalize import normalize_folder
 from .system import investigate
@@ -75,12 +75,7 @@ class Suite:
                 **extra}
 
     def mesh(self):
-        root = self.scratch / "datamesh_20"
-        mounts = build_datamesh_20(root, ROOT / self.cfg["paths"]["work_corpus"])
-        for sub in ("incidents", "knowledge_base", "reports"):  # EntLORE's own published guides
-            dst = root / "guides" / sub
-            if not dst.exists():
-                shutil.copytree(ROOT / self.acfg["guides"] / sub, dst)
+        mounts, guides = mesh_corpus(self.cfg)
         questions = [
             {
                 "id": "dm-cross-01",
@@ -157,7 +152,7 @@ class Suite:
         ]
         rows = []
         for q in self.pick(questions):
-            out = self.ask(q["id"], q["question"], mounts, root / "guides")
+            out = self.ask(q["id"], q["question"], mounts, guides)
             touched = sorted({d for s in out.run.steps for ex in s["executions"] for d in mounts
                               if f"/corpus/{d}" in ex["command"] or f"'{d}'" in ex["command"]
                               or f'"{d}"' in ex["command"]})

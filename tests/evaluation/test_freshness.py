@@ -204,3 +204,15 @@ def test_before_and_after_traces_are_kept_separately(cfg, tmp_path, monkeypatch)
     before, after = row["before"]["trace_path"], row["after"]["trace_path"]
     assert before != after
     assert "PostgreSQL" in open(before).read() and "MySQL" in open(after).read()
+
+
+def test_answer_and_rerank_models_can_be_overridden(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(freshness, "load_config", lambda: cfg)
+    name = _register_fake_system("fake_fresh_models")
+    seen = {}
+    sys.modules[name].build = lambda cfg, rung, ledger: seen.update(cfg["models"])
+    (tmp_path / "m.yaml").write_text("[]")
+    freshness.main(["--system-module", name, "--rung", "F0", "--mutations", str(tmp_path / "m.yaml"),
+                    "--answer-model", "us.openai.gpt-6.2-sol", "--rerank-model", "us.openai.gpt-6-luna",
+                    "--out", str(tmp_path / "out.jsonl")])
+    assert (seen["answer"], seen["rerank"]) == ("us.openai.gpt-6.2-sol", "us.openai.gpt-6-luna")
