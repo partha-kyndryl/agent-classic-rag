@@ -9,6 +9,8 @@ Design rules:
   2. Every cited source file still exists and matches its recorded SHA-256 hash.
 - `find_hints(question, top_k=3)` returns lexical overlap candidates (never auto-answered)
   so callers can either display "Did you mean?" or pass as a Step-1 hint to verify live.
+- Pass `visible` (the folders the caller may read) and an entry is served only if every source it
+  cites lies inside them: a cached answer must not reach a role that could not read its sources.
 """
 
 from __future__ import annotations
@@ -88,6 +90,16 @@ class FAQStore:
                 return False
         return True
 
+    def _visible(self, entry: dict[str, Any], visible: list[Path] | None) -> bool:
+        if visible is None:
+            return True
+        roots = [Path(v).resolve() for v in visible]
+        for doc_id in entry.get("file_hashes") or {}:
+            path = self._resolve_citation_path(doc_id)
+            if path is None or not any(path.resolve().is_relative_to(r) for r in roots):
+                return False
+        return True
+
     def verify_and_save(
         self,
         question: str,
@@ -123,22 +135,23 @@ class FAQStore:
         self.faq_path.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in entries) + "\n", encoding="utf-8")
         return entry
 
-    def lookup_exact(self, question: str) -> dict[str, Any] | None:
+    def lookup_exact(self, question: str, *, visible: list[Path] | None = None) -> dict[str, Any] | None:
         """Exact normalized match + live SHA-256 freshness check. Zero false positives."""
         norm = normalize_question(question)
         for entry in reversed(self._load_entries()):
             if entry.get("normalized_question") == norm:
-                return entry if self.is_fresh(entry) else None
+                return entry if self.is_fresh(entry) and self._visible(entry, visible) else None
         return None
 
-    def find_hints(self, question: str, *, top_k: int = 3, min_jaccard: float = 0.25) -> list[dict[str, Any]]:
+    def find_hints(self, question: str, *, top_k: int = 3, min_jaccard: float = 0.25,
+                   visible: list[Path] | None = None) -> list[dict[str, Any]]:
         """Return fresh lexical-overlap FAQ candidates as non-authoritative hints."""
         qtoks = _tokens(question)
         if not qtoks:
             return []
         scored: list[tuple[float, dict[str, Any]]] = []
         for entry in self._load_entries():
-            if not self.is_fresh(entry):
+            if not self.is_fresh(entry) or not self._visible(entry, visible):
                 continue
             etoks = _tokens(entry["question"])
             union = qtoks | etoks

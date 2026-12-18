@@ -8,13 +8,14 @@ custodians' guides. No index, no chunking, no retrieval pipeline. Rungs differ o
   E5: E3 + strict abstention, atomic list items, exhaustive two-hop fan-out
   E5-noguides: E5 with no /guides mounted (ablation)
 """
+import hashlib
 import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from common.config import ROOT
-from common.corpus import ensure_work_corpus
+from common.corpus import ensure_work_corpus, paragraphs
 from common.prompts import parse_answer
 from common.records import AnswerRecord, trace_file
 
@@ -39,6 +40,28 @@ def normalize_citation(raw: str) -> str:
     return (doc[:-3] if doc.endswith(".md") else doc) + sep + para
 
 
+def citation_check(folders):
+    """A check for run_agent: names each cited paragraph that is not in the mounted corpus."""
+    def check(final_text):
+        _, citations, abstained = parse_answer(final_text, normalize=normalize_citation)
+        if abstained or not citations:
+            return None
+        docs = {p.stem: p for f in folders for p in Path(f).rglob("*.md")}
+        bad = []
+        for c in dict.fromkeys(citations):
+            doc, _, para = c.partition("#p")
+            if doc not in docs:
+                bad.append(f"{c} (no document {doc!r} in /corpus)")
+            elif not para.isdigit() or int(para) >= len(paragraphs(docs[doc].read_text())):
+                n = len(paragraphs(docs[doc].read_text()))
+                bad.append(f"{c} ({doc} has paragraphs p0..p{n - 1}: blank-line separated, from p0)")
+        if not bad:
+            return None
+        return ("These citations do not point to a paragraph in the corpus: " + "; ".join(bad)
+                + ". Check them, then reply again with your final JSON answer.")
+    return check
+
+
 @dataclass
 class Outcome:
     answer: object
@@ -57,17 +80,22 @@ def investigate(question, *, skill, corpus, guides, llm, model, acfg, purpose, f
     corpus is a folder, or {domain: folder} for a partitioned corpus; guides may be None.
     """
     start = time.monotonic()
-    hit = faq.lookup_exact(question) if faq is not None else None
+    folders = list(corpus.values()) if isinstance(corpus, dict) else [corpus]
+    hit = faq.lookup_exact(question, visible=folders) if faq is not None else None
     if hit is not None:
         return Outcome(hit["answer"], list(hit.get("citations", [])), False, Run(), faq_hit=True,
                        latency_s=time.monotonic() - start)
-    prompt = build_system_prompt(SKILLS / f"{skill}.md", corpus, guides)
+    skill_path = SKILLS / f"{skill}.md"
+    prompt = build_system_prompt(skill_path, corpus, guides)
     with DockerSandbox(corpus, guides, **acfg["sandbox"]) as sandbox:
         run = run_agent(question, llm, model, sandbox, prompt, acfg["max_steps"],
-                        acfg["max_output_tokens"], purpose=purpose)
+                        acfg["max_output_tokens"], purpose=purpose, check=citation_check(folders))
+        image_id = getattr(sandbox, "image_id", None)
     answer, citations, abstained = ("", [], False) if run.error else \
         parse_answer(run.final_text, normalize=normalize_citation)
     trace = {"question": question, "model": model, "system_prompt_chars": len(prompt),
+             "skill_sha256": hashlib.sha256(skill_path.read_bytes()).hexdigest(),
+             "sandbox_image_id": image_id,
              "error": run.error, "final_text": run.final_text, "steps": run.steps}
     return Outcome(answer, list(dict.fromkeys(citations)), abstained, run, prompt_chars=len(prompt),
                    latency_s=time.monotonic() - start, trace=trace)

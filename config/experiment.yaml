@@ -106,7 +106,7 @@ agent_exec:
   max_output_tokens: 16384   # reasoning counts as output
   guides: runs/guides        # mounted read-only at /guides
   sandbox:
-    image: python:3.13-slim
+    image: holyfield-sandbox:1   # built from agent_exec/sandbox.Dockerfile on first use
     timeout_s: 30
     memory: 512m
     cpus: "1"

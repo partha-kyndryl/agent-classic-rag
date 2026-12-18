@@ -57,6 +57,30 @@ def test_a_verified_faq_answer_skips_the_model(cfg, mini_corpus, tmp_path, monke
     assert out.run.llm_calls == 0 and out.run.cost_usd == 0
 
 
+def test_a_cached_answer_reaches_only_roles_that_can_read_its_sources(cfg, tmp_path, monkeypatch):
+    domains = {}
+    for name, doc, text in (("hr_comp", "salary_bands", "## Bands\n\nL5 tops out at 180k."),
+                            ("it_ops", "vpn_guide", "## VPN\n\nUse the corp profile.")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{doc}.md").write_text(text)
+        domains[name] = tmp_path / name
+    store = FAQStore(tmp_path / "faq.jsonl", corpus_roots=list(domains.values()))
+    store.verify_and_save("What is the L5 salary cap?", "180k", ["salary_bands#p1"], verified_by="hr")
+    policy = {"hr_partner": ["hr_comp", "it_ops"], "it_engineer": ["it_ops"]}
+    monkeypatch.setattr(system, "DockerSandbox", FakeSandbox)
+
+    def ask(role):
+        llm = LLM(cfg, client=ScriptedBedrock([final("INSUFFICIENT_EVIDENCE")]))
+        return system.investigate("What is the L5 salary cap?", skill="E5",
+                                  corpus=authorized_mounts(role, policy, domains), guides=None,
+                                  llm=llm, model=cfg["models"]["answer"], acfg=cfg["agent_exec"],
+                                  purpose="faq-role", faq=store)
+    assert ask("hr_partner").faq_hit
+    blocked = ask("it_engineer")
+    assert not blocked.faq_hit and blocked.answer != "180k" and blocked.abstained
+    assert store.find_hints("L5 salary cap?", visible=[domains["it_ops"]]) == []
+
+
 def test_no_guides_rung_mounts_no_guides(cfg, mini_corpus, monkeypatch):
     seen = {}
 

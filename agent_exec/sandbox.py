@@ -3,6 +3,9 @@
 Enforced outside the model: read-only /corpus and /guides, no network, no host environment or
 credentials, non-root user, read-only root filesystem, no capabilities, memory/CPU/PID limits,
 a wall-clock timeout and an output cap. /work is writable scratch space, deleted with the question.
+
+The image is built locally from sandbox.Dockerfile (a digest-pinned python base plus PyYAML) the
+first time it is needed; its id goes into each trace.
 """
 import os
 import shutil
@@ -12,6 +15,30 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+
+DOCKERFILE = Path(__file__).resolve().parent / "sandbox.Dockerfile"
+
+
+def _docker_env():
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT",
+                                      "DOCKER_CONFIG") if k in os.environ}
+    env.setdefault("PATH", "/usr/bin:/bin:/opt/homebrew/bin")
+    return env
+
+
+def ensure_image(image: str) -> str:
+    """The image's id, building it from sandbox.Dockerfile if it is ours and missing."""
+    def image_id():
+        r = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image],
+                           capture_output=True, text=True, env=_docker_env())
+        return r.stdout.strip() if r.returncode == 0 else None
+    if (found := image_id()) is None and image.startswith("holyfield-sandbox:"):
+        subprocess.run(["docker", "build", "-q", "-t", image, "-f", str(DOCKERFILE),
+                        str(DOCKERFILE.parent)], check=True, capture_output=True, env=_docker_env())
+        found = image_id()
+    if found is None:
+        raise RuntimeError(f"sandbox image not available: {image}")
+    return found
 
 
 @dataclass(frozen=True)
@@ -34,7 +61,7 @@ def _truncate(text, limit):
 
 
 class DockerSandbox:
-    def __init__(self, corpus, guides_dir=None, *, image="python:3.13-slim", timeout_s=30,
+    def __init__(self, corpus, guides_dir=None, *, image="holyfield-sandbox:1", timeout_s=30,
                  memory="512m", cpus="1", pids_limit=64, tmp_size="64m", max_output_chars=16000):
         """corpus: a folder mounted at /corpus, or {domain: folder} mounted at /corpus/<domain>."""
         self.corpus = ({name: Path(p).resolve() for name, p in corpus.items()}
@@ -47,8 +74,10 @@ class DockerSandbox:
         self.image, self.timeout_s, self.memory, self.cpus = image, timeout_s, memory, str(cpus)
         self.pids_limit, self.tmp_size, self.max_output_chars = pids_limit, tmp_size, max_output_chars
         self._work_dir = None
+        self.image_id = None
 
     def __enter__(self):
+        self.image_id = ensure_image(self.image)
         self._work_dir = Path(tempfile.mkdtemp(prefix="holyfield_work_"))
         os.chmod(self._work_dir, 0o777)  # writable by the container's user 65534
         return self
@@ -77,9 +106,7 @@ class DockerSandbox:
                "-v", f"{self._work_dir}:/work:rw", "-w", "/work", "-e", "HOME=/work",
                "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONUNBUFFERED=1",
                "-e", "LC_ALL=C.UTF-8", self.image, "bash", "-s"]
-        env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT",
-                                          "DOCKER_CONFIG") if k in os.environ}
-        env.setdefault("PATH", "/usr/bin:/bin:/opt/homebrew/bin")
+        env = _docker_env()
         start = time.monotonic()
         timed_out = False
         try:

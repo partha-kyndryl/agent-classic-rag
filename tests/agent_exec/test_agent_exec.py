@@ -114,6 +114,49 @@ def test_step_cap_forces_a_final_answer_without_tools(setup):
     assert "ls /corpus" in last["messages"][0]["content"][0]["text"]
 
 
+def test_an_empty_reply_gets_a_final_answer_from_the_gathered_output(setup):
+    cfg, _ = setup
+    fake = ScriptedBedrock([tool('{"command": "grep -ri zeleneon /corpus"}'), final(""),
+                            final('{"answer": "PostgreSQL", "citations": ["kb_doc_a#p1"]}')])
+    rec = system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert rec.answer == "PostgreSQL" and rec.llm_calls == 3
+    last = fake.calls[-1]["messages"][0]["content"][0]["text"]
+    assert "toolConfig" not in fake.calls[-1] and "Your last reply was empty." in last
+    assert "grep -ri zeleneon /corpus" in last
+
+
+def test_a_citation_outside_the_corpus_is_sent_back_once(setup):
+    cfg, _ = setup
+    fake = ScriptedBedrock([
+        final('{"answer": "PostgreSQL", "citations": ["kb_doc_a#p7", "kb_doc_zz#p0", "kb_doc_a", "kb_doc_a#p1"]}'),
+        final('{"answer": "PostgreSQL", "citations": ["kb_doc_a#p9"]}'),
+    ])
+    rec = system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    problem = fake.calls[1]["messages"][-1]["content"][0]["text"]
+    assert "kb_doc_a#p7 (kb_doc_a has paragraphs p0..p2" in problem
+    assert "kb_doc_zz#p0 (no document 'kb_doc_zz'" in problem and "kb_doc_a#p1" not in problem
+    assert "; kb_doc_a (kb_doc_a has paragraphs" in problem
+    assert fake.calls[1]["toolConfig"]["tools"][0]["toolSpec"]["name"] == "run_bash"
+    assert rec.citations == ["kb_doc_a#p9"] and rec.llm_calls == 2  # one retry, then accepted
+
+
+def test_valid_citations_and_abstentions_are_accepted_without_a_retry(setup):
+    cfg, _ = setup
+    for reply in ('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}',
+                  "INSUFFICIENT_EVIDENCE"):
+        fake = ScriptedBedrock([final(reply)])
+        assert system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg)).llm_calls == 1
+
+
+def test_trace_records_the_skill_hash(setup):
+    cfg, _ = setup
+    rec = system.answer(Q, "E5", cfg, LLM(cfg, client=ScriptedBedrock([final("INSUFFICIENT_EVIDENCE")])),
+                        Ledger(cfg))
+    import hashlib
+    expected = hashlib.sha256((system.SKILLS / "E5.md").read_bytes()).hexdigest()
+    assert json.loads(open(rec.trace_path).read())["skill_sha256"] == expected
+
+
 def test_unknown_rung_is_refused(setup):
     cfg, _ = setup
     with pytest.raises(ValueError):
