@@ -1,0 +1,22 @@
+# WixQA (huggingface.co/datasets/Wix/WixQA, MIT): 6,221 Wix help-centre docs as domain/subdomain.
+# Select with HOLYFIELD_DATASET=wixqa. Build with corpora/wixqa (ingest, taxonomy, facts).
+paths:
+  entlore: data/wixqa                    # gold (golden_packets.jsonl); never readable by systems
+  source_corpus: data/wixqa/corpus       # day-1 corpus: stable + day2_delete partitions
+  work_corpus: runs/wixqa/corpus
+  runs: runs/wixqa
+  results: results/wixqa
+  questions: data/wixqa/selected_questions.json
+  ops_ledger: runs/wixqa/ops_ledger.jsonl
+agent_exec:
+  guides: runs/wixqa/guides
+custodians:                              # domain folder -> custodian; see corpora/wixqa/schema.py
+  site_building: site_building
+  commerce: commerce
+  bookings_events: bookings_events
+  content_media: content_media
+  members_community: members_community
+  marketing_growth: marketing_growth
+  cms_dev: cms_dev
+  account_domains: account_domains
+  apps_integrations: apps_integrations
