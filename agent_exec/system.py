@@ -7,6 +7,7 @@ custodians' guides. No index, no chunking, no retrieval pipeline. Rungs differ o
   E4: E2 + E3
   E5: E3 + strict abstention, atomic list items, exhaustive two-hop fan-out
   E5-noguides: E5 with no /guides mounted (ablation)
+  E5-mesh: E5 over the 20-domain Data Mesh corpus (EntLORE's 3 collections + 17 synthetic domains)
 """
 import hashlib
 import json
@@ -20,11 +21,14 @@ from common.prompts import parse_answer
 from common.records import AnswerRecord, trace_file
 
 from .agent import Run, build_system_prompt, run_agent
+from .datamesh import mesh_corpus
 from .sandbox import DockerSandbox
 
 SKILLS = Path(__file__).resolve().parent / "skills"
 RUNGS = {"E1": ("E1", True), "E2": ("E2", True), "E3": ("E3", True), "E4": ("E4", True),
-         "E5": ("E5", True), "E5-noguides": ("E5", False)}  # rung -> (skill, guides mounted)
+         "E5": ("E5", True), "E5-noguides": ("E5", False),
+         "E5-mesh": ("E5", True)}  # rung -> (skill, guides mounted)
+MESH_RUNGS = {"E5-mesh"}
 
 
 def _rung(rung):
@@ -120,8 +124,11 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
     skill, use_guides = _rung(rung)
     acfg = cfg["agent_exec"]
     model = cfg["models"]["answer"]
-    out = investigate(question.question, skill=skill, corpus=ROOT / cfg["paths"]["work_corpus"],
-                      guides=ROOT / acfg["guides"] if use_guides else None, llm=llm, model=model,
+    if rung in MESH_RUNGS:
+        corpus, guides = mesh_corpus(cfg)
+    else:
+        corpus, guides = ROOT / cfg["paths"]["work_corpus"], ROOT / acfg["guides"] if use_guides else None
+    out = investigate(question.question, skill=skill, corpus=corpus, guides=guides, llm=llm, model=model,
                       acfg=acfg, purpose=f"holyfield:{rung}:{question.id}")
     path = trace_file(cfg, "holyfield", rung, question.id)
     path.write_text(json.dumps({**out.trace, "rung": rung}, indent=2, ensure_ascii=False))

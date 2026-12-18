@@ -170,3 +170,29 @@ def test_office_files_become_markdown(tmp_path):
     assert "Separation package = 4 weeks." in (out / "deck.md").read_text()
     assert "| Payroll | Nina Patel |" in (out / "contacts.md").read_text()
     assert "Audit window closes June 30" in (out / "notice.md").read_text()
+
+
+def test_registry_describes_entlore_collections_without_naming_answers(mini_corpus, tmp_path):
+    from agent_exec.datamesh import build_datamesh_20
+    build_datamesh_20(tmp_path / "mesh", mini_corpus, docs_per_synthetic_domain=1)
+    registry = (tmp_path / "mesh" / "guides" / "registry.md").read_text()
+    for answer in ("Aurfell", "DALIANTIS", "Cororia", "Antares", "Rigel", "KELH"):
+        assert answer not in registry
+
+
+def test_mesh_rung_answers_over_the_twenty_domain_corpus(cfg, mini_corpus, tmp_path, monkeypatch):
+    seen = {}
+
+    class Recording(FakeSandbox):
+        def __init__(self, corpus, guides, **kw):
+            super().__init__()
+            seen["corpus"], seen["guides"] = corpus, guides
+
+    mounts = {"knowledge_base": mini_corpus / "knowledge_base", "payroll_ops": tmp_path}
+    monkeypatch.setattr(system, "mesh_corpus", lambda cfg: (mounts, tmp_path))
+    monkeypatch.setattr(system, "DockerSandbox", Recording)
+    cfg["paths"]["work_corpus"] = str(mini_corpus)
+    q = Question(id="q1", question="Q?", tier="l1", bucket="l1", split="test")
+    rec = system.answer(q, "E5-mesh", cfg, LLM(cfg, client=ScriptedBedrock([final("INSUFFICIENT_EVIDENCE")])),
+                        Ledger(cfg))
+    assert rec.rung == "E5-mesh" and seen == {"corpus": mounts, "guides": tmp_path}
