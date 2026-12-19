@@ -12,6 +12,9 @@ guides:
   out: runs/wixqa/guides               # custodian guides, read by Tyson R3G
 agent_exec:
   guides: runs/wixqa/guides             # mounted read-only at /guides for Holyfield
+  field_notes:                          # E7: frozen run-1 notes (sha256-checked)
+    path: agent_exec/field_notes/wixqa
+    sha256: 863eb076fd37db281855c2ccab0eb282c916b64a6e498a2377ea654261b8897b
 custodians:                              # domain folder -> custodian; see corpora/wixqa/schema.py
   site_building: site_building
   commerce: commerce
