@@ -105,6 +105,9 @@ agent_exec:
   max_steps: 12
   max_output_tokens: 16384   # reasoning counts as output
   guides: runs/guides        # mounted read-only at /guides
+  field_notes:                # E7: frozen run-1 notes; the system refuses any other content
+    path: agent_exec/field_notes/entlore
+    sha256: 5dc8715b9e2ba962b15f08831fbae444bde80bcb0708713a5f14f7d0c66ea766
   sandbox:
     image: holyfield-sandbox:1   # built from agent_exec/sandbox.Dockerfile on first use
     timeout_s: 30
