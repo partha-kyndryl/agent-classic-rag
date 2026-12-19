@@ -64,7 +64,8 @@ def build_system_prompt(skill_path: Path, corpus, guides_dir: Path | None) -> st
     if guides_dir is not None:
         env += ["", _dir_summary(Path(guides_dir), "guides")]
     parts = [Path(skill_path).read_text().strip(), "\n".join(env)]
-    for name, heading in (("registry.md", "# Sub-Domain Registry"), ("corpus_guide.md", "# Corpus Overview Guide")):
+    for name, heading in (("registry.md", "# Sub-Domain Registry"), ("corpus_guide.md", "# Corpus Overview Guide"),
+                          ("field_notes.md", "# Field Notes")):
         path = Path(guides_dir) / name if guides_dir is not None else None
         if path is not None and path.is_file():
             parts.append(f"{heading}\n\n" + path.read_text().strip())

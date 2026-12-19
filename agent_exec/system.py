@@ -9,6 +9,8 @@ custodians' guides. No index, no chunking, no retrieval pipeline. Rungs differ o
   E5-noguides: E5 with no /guides mounted (ablation)
   E5-mesh: E5 over the 20-domain Data Mesh corpus (EntLORE's 3 collections + 17 synthetic domains)
   E6: E5 + print the one to three answering articles in full before answering (added after WixQA)
+  E7: a corpus-agnostic skill + the corpus's frozen field notes (agent_exec/fieldnotes.py), no guides
+  E7-nonotes: the E7 skill alone (ablation)
 """
 import hashlib
 import json
@@ -28,7 +30,8 @@ from .sandbox import DockerSandbox
 SKILLS = Path(__file__).resolve().parent / "skills"
 RUNGS = {"E1": ("E1", True), "E2": ("E2", True), "E3": ("E3", True), "E4": ("E4", True),
          "E5": ("E5", True), "E5-noguides": ("E5", False),
-         "E5-mesh": ("E5", True), "E6": ("E6", True)}  # rung -> (skill, guides mounted)
+         "E5-mesh": ("E5", True), "E6": ("E6", True),
+         "E7": ("E7", "notes"), "E7-nonotes": ("E7", False)}  # rung -> (skill, /guides: True, "notes" or False)
 MESH_RUNGS = {"E5-mesh"}
 
 
@@ -106,11 +109,22 @@ def investigate(question, *, skill, corpus, guides, llm, model, acfg, purpose, f
                    latency_s=time.monotonic() - start, trace=trace)
 
 
+def frozen_notes(acfg) -> Path:
+    """The field-notes folder, refused if it changed after its hash was committed."""
+    from .fieldnotes import dir_sha256
+    notes = ROOT / acfg["field_notes"]["path"]
+    if dir_sha256(notes) != acfg["field_notes"]["sha256"]:
+        raise ValueError(f"field notes in {notes} differ from the frozen sha256 in the config")
+    return notes
+
+
 def build(cfg, rung, ledger):
     _, use_guides = _rung(rung)
     ensure_work_corpus(cfg)
+    if use_guides == "notes":
+        frozen_notes(cfg["agent_exec"])
     guides = ROOT / cfg["agent_exec"]["guides"]
-    if use_guides and not guides.is_dir():
+    if use_guides is True and not guides.is_dir():
         raise FileNotFoundError(f"guides not built: {guides} (run preparation first)")
     ledger.log("holyfield", "build", "none_required", component="corpus", trigger="once",
                notes="no index: the agent reads the work corpus and guides at query time")
@@ -127,12 +141,15 @@ def answer(question, rung, cfg, llm, ledger) -> AnswerRecord:
     model = cfg["models"]["answer"]
     if rung in MESH_RUNGS:
         corpus, guides = mesh_corpus(cfg)
+    elif use_guides == "notes":
+        corpus, guides = ROOT / cfg["paths"]["work_corpus"], frozen_notes(acfg)
     else:
         corpus, guides = ROOT / cfg["paths"]["work_corpus"], ROOT / acfg["guides"] if use_guides else None
     out = investigate(question.question, skill=skill, corpus=corpus, guides=guides, llm=llm, model=model,
                       acfg=acfg, purpose=f"holyfield:{rung}:{question.id}")
     path = trace_file(cfg, "holyfield", rung, question.id)
-    path.write_text(json.dumps({**out.trace, "rung": rung}, indent=2, ensure_ascii=False))
+    extra = {"notes_sha256": acfg["field_notes"]["sha256"]} if use_guides == "notes" else {}
+    path.write_text(json.dumps({**out.trace, "rung": rung, **extra}, indent=2, ensure_ascii=False))
     run = out.run
     return AnswerRecord(question_id=question.id, system="holyfield", rung=rung,
                         split=question.split, answer=out.answer, citations=out.citations,
