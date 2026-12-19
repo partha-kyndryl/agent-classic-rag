@@ -8,6 +8,7 @@ custodians' guides. No index, no chunking, no retrieval pipeline. Rungs differ o
   E5: E3 + strict abstention, atomic list items, exhaustive two-hop fan-out
   E5-noguides: E5 with no /guides mounted (ablation)
   E5-mesh: E5 over the 20-domain Data Mesh corpus (EntLORE's 3 collections + 17 synthetic domains)
+  E6: E5 + print the one to three answering articles in full before answering (added after WixQA)
 """
 import hashlib
 import json
@@ -27,7 +28,7 @@ from .sandbox import DockerSandbox
 SKILLS = Path(__file__).resolve().parent / "skills"
 RUNGS = {"E1": ("E1", True), "E2": ("E2", True), "E3": ("E3", True), "E4": ("E4", True),
          "E5": ("E5", True), "E5-noguides": ("E5", False),
-         "E5-mesh": ("E5", True)}  # rung -> (skill, guides mounted)
+         "E5-mesh": ("E5", True), "E6": ("E6", True)}  # rung -> (skill, guides mounted)
 MESH_RUNGS = {"E5-mesh"}
 
 

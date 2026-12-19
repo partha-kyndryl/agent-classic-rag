@@ -216,3 +216,13 @@ def test_records_carry_cached_input_tokens_separately(setup):
                                   "outputTokens": 10})
     rec = system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg))
     assert (rec.input_tokens, rec.cache_read_tokens, rec.cache_write_tokens) == (2100, 1800, 100)
+
+
+def test_e6_is_e5_plus_reading_whole_articles(setup):
+    cfg, _ = setup
+    e5 = (system.SKILLS / "E5.md").read_text()
+    e6 = (system.SKILLS / "E6.md").read_text()
+    assert e6.startswith(e5.split("## Operating Principles")[0]) and "print each of them in full" in e6
+    fake = ScriptedBedrock([final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}')])
+    rec = system.answer(Q, "E6", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert rec.rung == "E6" and "print each of them in full" in fake.calls[0]["system"][0]["text"]
