@@ -226,3 +226,45 @@ def test_e6_is_e5_plus_reading_whole_articles(setup):
     fake = ScriptedBedrock([final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}')])
     rec = system.answer(Q, "E6", cfg, LLM(cfg, client=fake), Ledger(cfg))
     assert rec.rung == "E6" and "print each of them in full" in fake.calls[0]["system"][0]["text"]
+
+
+def test_tool_input_is_echoed_as_exactly_one_command_string():
+    from agent_exec.agent import _tool_input
+    assert _tool_input({"command": "ls", "timeout": None, "extra": [1]}) == {"command": "ls"}
+    assert _tool_input('{"command": "ls /corpus"}') == {"command": "ls /corpus"}
+    assert _tool_input({"command": ["bash", "-lc", "ls"]}) == {"command": '["bash", "-lc", "ls"]'}
+    assert _tool_input("ls -la") == {"command": "ls -la"}
+    assert _tool_input(None) == {"command": ""}
+
+
+class RejectsToolEcho(ScriptedBedrock):
+    """Bedrock stand-in that rejects the first request echoing a tool call, as seen on WixQA."""
+
+    def __init__(self, replies):
+        super().__init__(replies)
+        self.rejected = False
+
+    def converse(self, **kw):
+        echoes = any("toolUse" in b for m in kw["messages"] for b in m["content"])
+        if echoes and not self.rejected:
+            self.rejected = True
+            self.calls.append(json.loads(json.dumps(kw)))
+            raise type("ValidationException", (Exception,), {})(
+                "The format of the value at messages.1.content.0.toolUse.input is invalid.")
+        return super().converse(**kw)
+
+
+def test_a_rejected_tool_echo_is_resent_as_plain_text_once(setup):
+    cfg, _ = setup
+    fake = RejectsToolEcho([
+        tool('{"command": "grep -ri zeleneon /corpus"}'),
+        final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}'),
+    ])
+    rec = system.answer(Q, "E5", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    assert rec.error is None and rec.answer == "PostgreSQL"
+    retried = fake.calls[-1]["messages"]
+    assert not any("toolUse" in b or "toolResult" in b for m in retried for b in m["content"])
+    assert any("grep -ri zeleneon /corpus" in b.get("text", "") for m in retried for b in m["content"])
+    assert any("PostgreSQL" in b.get("text", "") for m in retried for b in m["content"])
+    trace = json.load(open(rec.trace_path))
+    assert "toolUse.input" in trace["steps"][-1]["tool_echo_fallback"]
