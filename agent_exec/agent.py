@@ -73,18 +73,30 @@ def build_system_prompt(skill_path: Path, corpus, guides_dir: Path | None) -> st
 
 
 def _tool_input(raw) -> dict:
-    """Bedrock sometimes returns tool input as a string; echoing that back is rejected."""
-    if isinstance(raw, dict):
-        return raw
+    """Echo exactly {"command": <string>}: Bedrock rejects echoed tool input it did not like."""
     if isinstance(raw, str):
         try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                return parsed
+            raw = json.loads(raw)
         except ValueError:
-            pass
-        return {"command": raw} if raw else {}
-    return {}
+            return {"command": raw}
+    command = raw.get("command", "") if isinstance(raw, dict) else ""
+    return {"command": command if isinstance(command, str) else json.dumps(command)}
+
+
+def _as_text(messages) -> list:
+    """The conversation with tool calls and results written out as text (no reasoning blocks)."""
+    out = []
+    for m in messages:
+        parts = []
+        for b in m["content"]:
+            if "toolUse" in b:
+                parts.append({"text": "run_bash command:\n" + b["toolUse"]["input"]["command"]})
+            elif "toolResult" in b:
+                parts.append({"text": "run_bash result:\n" + b["toolResult"]["content"][0]["text"]})
+            elif "text" in b:
+                parts.append(b)
+        out.append({"role": m["role"], "content": parts or [{"text": "(no text)"}]})
+    return out
 
 
 @dataclass
@@ -108,8 +120,16 @@ def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_token
     system = [{"text": system_prompt}]
 
     def call(messages, tools, step):
-        res = llm.converse(model, messages, system=system, tools=tools, max_tokens=max_tokens,
-                           purpose=f"{purpose}:step{step}")
+        fallback = None
+        try:
+            res = llm.converse(model, messages, system=system, tools=tools, max_tokens=max_tokens,
+                               purpose=f"{purpose}:step{step}")
+        except Exception as e:  # Bedrock now and then rejects an echoed tool call: resend once as text
+            if "toolUse.input" not in str(e):
+                raise
+            fallback, messages[:] = f"{type(e).__name__}: {e}"[:300], _as_text(messages)
+            res = llm.converse(model, messages, system=system, tools=tools, max_tokens=max_tokens,
+                               purpose=f"{purpose}:step{step}")
         run.llm_calls += 1
         run.input_tokens += res.input_tokens
         run.output_tokens += res.output_tokens
@@ -124,6 +144,8 @@ def run_agent(question, llm, model, sandbox, system_prompt, max_steps, max_token
                   "cache_read_tokens": res.cache_read_tokens, "cache_write_tokens": res.cache_write_tokens,
                   "cost_usd": res.cost_usd, "latency_s": round(res.latency_s, 3),
                   "reasoning": reasoning, "text": res.text, "executions": []}
+        if fallback:
+            record["tool_echo_fallback"] = fallback
         run.steps.append(record)
         return res, content, record
 
