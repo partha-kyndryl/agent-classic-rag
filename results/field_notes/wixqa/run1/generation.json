@@ -1,0 +1,665 @@
+{
+  "model": "us.openai.gpt-6.2-sol",
+  "corpus": "runs/wixqa/corpus",
+  "profile": {
+    "documents": 5599,
+    "file_types": {
+      ".md": 5599
+    },
+    "folders": {
+      "top": {
+        "account_domains": 426,
+        "apps_integrations": 195,
+        "bookings_events": 820,
+        "cms_dev": 291,
+        "commerce": 1032,
+        "content_media": 526,
+        "marketing_growth": 488,
+        "members_community": 397,
+        "site_building": 1424
+      },
+      "leaf": {
+        "account_domains/account_billing": 100,
+        "account_domains/business_phone": 22,
+        "account_domains/domains": 113,
+        "account_domains/enterprise": 17,
+        "account_domains/general": 52,
+        "account_domains/google_workspace": 62,
+        "account_domains/legal_privacy": 47,
+        "account_domains/sign_in_sso": 13,
+        "apps_integrations/general": 9,
+        "apps_integrations/third_party_apps": 116,
+        "apps_integrations/wix_apps": 70,
+        "bookings_events/check_in": 7,
+        "bookings_events/dayful": 11,
+        "bookings_events/fit_by_wix": 9,
+        "bookings_events/general": 4,
+        "bookings_events/online_programs": 66,
+        "bookings_events/wix_bookings": 283,
+        "bookings_events/wix_events": 146,
+        "bookings_events/wix_hotels": 89,
+        "bookings_events/wix_restaurants": 205,
+        "cms_dev/cms": 187,
+        "cms_dev/general": 16,
+        "cms_dev/velo_dev": 15,
+        "cms_dev/wix_forms": 73,
+        "commerce/general": 4,
+        "commerce/pos": 98,
+        "commerce/pricing_plans": 82,
+        "commerce/sales_tax": 20,
+        "commerce/wix_donations": 4,
+        "commerce/wix_gift_cards": 8,
+        "commerce/wix_invoices": 54,
+        "commerce/wix_loyalty": 32,
+        "commerce/wix_payments": 313,
+        "commerce/wix_stores": 417,
+        "content_media/general": 8,
+        "content_media/wix_art_store": 11,
+        "content_media/wix_blog": 149,
+        "content_media/wix_music": 67,
+        "content_media/wix_photo_albums": 64,
+        "content_media/wix_portfolio": 24,
+        "content_media/wix_pro_gallery": 85,
+        "content_media/wix_video": 118,
+        "marketing_growth/ascend": 15,
+        "marketing_growth/email_marketing": 93,
+        "marketing_growth/general": 18,
+        "marketing_growth/google_ads": 34,
+        "marketing_growth/hopp": 12,
+        "marketing_growth/seo": 92,
+        "marketing_growth/social_ads": 71,
+        "marketing_growth/social_media": 7,
+        "marketing_growth/wix_analytics": 37,
+        "marketing_growth/wix_automations": 45,
+        "marketing_growth/wix_logo": 57,
+        "marketing_growth/wix_sms": 7,
+        "members_community/branded_app": 58,
+        "members_community/general": 11,
+        "members_community/roles_permissions": 21,
+        "members_community/site_members": 87,
+        "members_community/spaces_app": 18,
+        "members_community/wix_chat": 19,
+        "members_community/wix_contacts": 24,
+        "members_community/wix_forum": 63,
+        "members_community/wix_groups": 44,
+        "members_community/wix_inbox": 18,
+        "members_community/wix_member_apps": 34,
+        "site_building/accessibility": 32,
+        "site_building/adi": 117,
+        "site_building/editor_x": 119,
+        "site_building/general": 91,
+        "site_building/site_performance": 23,
+        "site_building/studio_editor": 203,
+        "site_building/wix_blocks": 70,
+        "site_building/wix_editor": 538,
+        "site_building/wix_media": 66,
+        "site_building/wix_multilingual": 89,
+        "site_building/wix_studio": 76
+      },
+      "leaf_count": 76
+    },
+    "chars": {
+      "min": 244,
+      "p10": 575,
+      "p25": 706,
+      "median": 1459,
+      "p75": 3486,
+      "p90": 5701,
+      "max": 30474
+    },
+    "paragraphs": {
+      "min": 1,
+      "p10": 2,
+      "p25": 2,
+      "median": 4,
+      "p75": 9,
+      "p90": 16,
+      "max": 144
+    },
+    "front_matter_keys": {
+      "url": 5599,
+      "title": 5599,
+      "wix_id": 5599,
+      "article_type": 5599
+    },
+    "share_with": {
+      "heading": 1.0,
+      "table": 0.0,
+      "image": 0.0,
+      "code_block": 0.0,
+      "link": 0.020896588676549383
+    },
+    "duplicate_titles_share": 0.0003572066440435792,
+    "duplicate_bodies_share": 0.0,
+    "sample_titles": {
+      "account_domains": [
+        "Request: Changing Name Server (NS) Records for a Wix Domain",
+        "Privacy: About Your Customer's Data",
+        "Retrieving Your Expired Domain Once it Enters the 'Pending Renew/Delete' Status",
+        "Changing a Premium App Subscription",
+        "Activating Private Registration for a Wix Domain"
+      ],
+      "apps_integrations": [
+        "The Wix FAQ App: An Overview",
+        "Working with Categories in the Wix FAQ App",
+        "Third-Party App: Shippo by Shippo",
+        "Third-Party App: Boom Event Calendar by BoomTech",
+        "Using the HubSpot App"
+      ],
+      "bookings_events": [
+        "Wix Bookings: Syncing Bookings and Google Calendars",
+        "Wix Hotels by HotelRunner: Managing Your Reservation Settings",
+        "Wix Bookings: Making Credit Card Payments for Your Clients",
+        "Wix Events: Setting When Registration is Open or Closed",
+        "Wix Bookings Request: Vacation Mode"
+      ],
+      "cms_dev": [
+        "CMS Request: Integrating Airtable with the Wix CMS",
+        "CMS: Exporting Content from Your Collection",
+        "CMS: Displaying Your Blog Categories Using Datasets",
+        "CMS Request: Connecting the PDF Viewer App to CMS Collections",
+        "Wix Forms Request: Enabling Calculations on Your Form"
+      ],
+      "commerce": [
+        "Wix Referral Program Request: Offering Cash Incentives or Payouts through Affiliate Programs",
+        "Improvements to the Wix Stores Side Cart",
+        "Tax Collection: An Overview",
+        "Pricing Plans Request: Converting Plans Sold Offline to Online Plans",
+        "Wix Stores: Adding a Best Sellers Gallery"
+      ],
+      "content_media": [
+        "Wix Video Request: Allowing Visitors to 'Like' (Favorite) Videos",
+        "Wix Blog: Managing Your Blog in the Wix App",
+        "Wix Pro Gallery: Customizing the Gallery Settings",
+        "Single Video Player: Retrieving a Dailymotion URL",
+        "Adding and Setting Up the Shared Gallery App"
+      ],
+      "marketing_growth": [
+        "Facebook & Instagram Ads: About the Refund Policy",
+        "Request: Insta-Shopping on Your Instagram Feed App",
+        "Wix Logo Request: Saving Merchandise Designs in the Print Shop",
+        "Email Marketing: Using a Custom Email Domain to Send Your Campaigns",
+        "Facebook Ads: Changing Your Budget During a Campaign"
+      ],
+      "members_community": [
+        "Wix Forum: About the Forum Member's Page",
+        "Updating Contact Information for a .at Domain",
+        "Wix Forum: Deleting Posts",
+        "Site Members: Customizing Your Members Area",
+        "Branded App Request: Adding Dynamic Fields"
+      ],
+      "site_building": [
+        "Wix Editor: Selecting and Managing Multiple Elements",
+        "Optimizing Your Images and Galleries for SEO (Alt Text)",
+        "Editor X: Adding Elements",
+        "Wix Editor: Changing the Image Scaling and Position on a Strip",
+        "Wix Studio: Creating a Client Kit"
+      ]
+    }
+  },
+  "sample": [
+    {
+      "path": "account_domains/account_billing/request-reassigning-premium-apps-to-another-wix-site.md",
+      "chars": 656,
+      "band": 0
+    },
+    {
+      "path": "account_domains/business_phone/business-phone-number-sending-declined-calls-to-your-business-or-personal-voicemail.md",
+      "chars": 1300,
+      "band": 1
+    },
+    {
+      "path": "account_domains/domains/about-wixcom-services-operations-in-russia.md",
+      "chars": 2641,
+      "band": 2
+    },
+    {
+      "path": "account_domains/enterprise/wix-enterprise-adding-and-setting-up-salesforce-integration.md",
+      "chars": 5987,
+      "band": 3
+    },
+    {
+      "path": "account_domains/general/request-multiple-business-phone-numbers-per-site.md",
+      "chars": 561,
+      "band": 0
+    },
+    {
+      "path": "account_domains/google_workspace/google-workspace-business-email-sending-limits.md",
+      "chars": 721,
+      "band": 1
+    },
+    {
+      "path": "account_domains/legal_privacy/wix-policy-for-repeat-dmca-infringement.md",
+      "chars": 2208,
+      "band": 2
+    },
+    {
+      "path": "account_domains/sign_in_sso/using-2-step-verification-for-your-wix-account.md",
+      "chars": 6745,
+      "band": 3
+    },
+    {
+      "path": "apps_integrations/general/claiming-my-free-apps.md",
+      "chars": 419,
+      "band": 0
+    },
+    {
+      "path": "apps_integrations/third_party_apps/third-party-app-gifted-by-gifted.md",
+      "chars": 1044,
+      "band": 1
+    },
+    {
+      "path": "apps_integrations/wix_apps/wix-faq-app-using-the-wix-app-to-display-faqs-in-your-preferred-member-apps.md",
+      "chars": 2566,
+      "band": 2
+    },
+    {
+      "path": "bookings_events/check_in/check-in-by-wix-adding-and-managing-staff-members.md",
+      "chars": 4953,
+      "band": 3
+    },
+    {
+      "path": "bookings_events/dayful/dayful-by-wix-sharing-links-from-your-wix-owner-app.md",
+      "chars": 1344,
+      "band": 1
+    },
+    {
+      "path": "bookings_events/fit_by_wix/fit-by-wix-downloading-the-app.md",
+      "chars": 964,
+      "band": 1
+    },
+    {
+      "path": "bookings_events/general/event-tracking-by-service.md",
+      "chars": 4272,
+      "band": 3
+    },
+    {
+      "path": "bookings_events/online_programs/online-programs-adding-sections-and-steps-to-your-program.md",
+      "chars": 4990,
+      "band": 3
+    },
+    {
+      "path": "bookings_events/wix_bookings/request-creating-a-multilingual-site-in-wix-bookings.md",
+      "chars": 420,
+      "band": 0
+    },
+    {
+      "path": "bookings_events/wix_events/wix-events-request-adding-an-attachment-to-the-confirmation-email.md",
+      "chars": 791,
+      "band": 1
+    },
+    {
+      "path": "bookings_events/wix_hotels/upgrading-wix-hotels-1525304.md",
+      "chars": 1801,
+      "band": 2
+    },
+    {
+      "path": "bookings_events/wix_restaurants/wix-restaurants-setting-up-order-scheduling-in-wix-restaurant-orders-new.md",
+      "chars": 11232,
+      "band": 3
+    },
+    {
+      "path": "cms_dev/cms/cms-request-connecting-an-input-element-to-a-rich-content-field.md",
+      "chars": 667,
+      "band": 0
+    },
+    {
+      "path": "cms_dev/general/request-disabling-fuzzy-search-in-wix-site-search.md",
+      "chars": 750,
+      "band": 1
+    },
+    {
+      "path": "cms_dev/velo_dev/categorizing-your-custom-code.md",
+      "chars": 1913,
+      "band": 2
+    },
+    {
+      "path": "cms_dev/wix_forms/wix-forms-adding-and-managing-rules-644770.md",
+      "chars": 11581,
+      "band": 3
+    },
+    {
+      "path": "commerce/general/request-using-oxxo-to-pay-for-wix-premium-services.md",
+      "chars": 533,
+      "band": 0
+    },
+    {
+      "path": "commerce/pos/wix-retail-pos-updating-the-tablet.md",
+      "chars": 737,
+      "band": 1
+    },
+    {
+      "path": "commerce/pricing_plans/pricing-plans-upgrading-your-site-to-sell-plans-online.md",
+      "chars": 1523,
+      "band": 2
+    },
+    {
+      "path": "commerce/sales_tax/setting-up-tax-calculation-using-the-manual-method.md",
+      "chars": 7575,
+      "band": 3
+    },
+    {
+      "path": "commerce/wix_donations/wix-donations-archiving-a-campaign.md",
+      "chars": 1060,
+      "band": 1
+    },
+    {
+      "path": "commerce/wix_gift_cards/wix-gift-cards-request-applying-coupons-to-the-sale-of-gift-cards.md",
+      "chars": 669,
+      "band": 0
+    },
+    {
+      "path": "commerce/wix_invoices/wix-invoices-price-quotes-managing-your-settings.md",
+      "chars": 3483,
+      "band": 2
+    },
+    {
+      "path": "commerce/wix_loyalty/wix-referral-program-adding-and-setting-up-your-referral-program.md",
+      "chars": 11243,
+      "band": 3
+    },
+    {
+      "path": "commerce/wix_payments/request-using-alma-as-a-payment-provider.md",
+      "chars": 579,
+      "band": 0
+    },
+    {
+      "path": "commerce/wix_stores/wix-stores-request-including-information-from-additional-info-sections-in-google-merchant-solutions.md",
+      "chars": 813,
+      "band": 1
+    },
+    {
+      "path": "content_media/general/resizing-images-with-the-wix-image-resizer.md",
+      "chars": 2690,
+      "band": 2
+    },
+    {
+      "path": "content_media/wix_art_store/wix-art-store-setting-up-wix-art-store-to-sell-digital-images.md",
+      "chars": 4208,
+      "band": 3
+    },
+    {
+      "path": "content_media/wix_blog/wix-blog-request-moderating-blog-comments.md",
+      "chars": 587,
+      "band": 0
+    },
+    {
+      "path": "content_media/wix_music/wix-music-changing-your-currency.md",
+      "chars": 773,
+      "band": 1
+    },
+    {
+      "path": "content_media/wix_photo_albums/wix-photo-albums-adding-new-galleries-to-an-album.md",
+      "chars": 1590,
+      "band": 2
+    },
+    {
+      "path": "content_media/wix_portfolio/wix-portfolio-managing-your-wix-portfolio.md",
+      "chars": 4395,
+      "band": 3
+    },
+    {
+      "path": "content_media/wix_pro_gallery/wix-pro-gallery-request-formatting-text-individually.md",
+      "chars": 650,
+      "band": 0
+    },
+    {
+      "path": "content_media/wix_video/wix-video-scheduling-a-publish-time-for-videos.md",
+      "chars": 1079,
+      "band": 1
+    },
+    {
+      "path": "marketing_growth/ascend/adding-apps-that-are-not-available-in-marketing-integrations.md",
+      "chars": 1703,
+      "band": 2
+    },
+    {
+      "path": "marketing_growth/email_marketing/campaign-disapproved-by-google.md",
+      "chars": 4937,
+      "band": 3
+    },
+    {
+      "path": "marketing_growth/general/request-integrating-a-gps-tracking-system.md",
+      "chars": 620,
+      "band": 0
+    },
+    {
+      "path": "marketing_growth/google_ads/request-adding-a-txt-file-to-the-top-level-domain-for-google-analytics-verification.md",
+      "chars": 1351,
+      "band": 1
+    },
+    {
+      "path": "marketing_growth/hopp/hopp-by-wix-upgrading-to-a-pro-plan.md",
+      "chars": 2789,
+      "band": 2
+    },
+    {
+      "path": "marketing_growth/seo/wix-seo-setup-checklist-troubleshooting-errors-when-connecting-your-site-to-google.md",
+      "chars": 4691,
+      "band": 3
+    },
+    {
+      "path": "marketing_growth/social_ads/missing-features-in-the-instagram-app.md",
+      "chars": 520,
+      "band": 0
+    },
+    {
+      "path": "marketing_growth/social_media/social-media-marketing-best-practices-for-writing-social-posts.md",
+      "chars": 4456,
+      "band": 3
+    },
+    {
+      "path": "marketing_growth/wix_analytics/wix-analytics-about-your-accounting-reports.md",
+      "chars": 1701,
+      "band": 2
+    },
+    {
+      "path": "marketing_growth/wix_automations/the-new-automation-builder-managing-your-automations.md",
+      "chars": 7187,
+      "band": 3
+    },
+    {
+      "path": "marketing_growth/wix_logo/wix-logo-request-creating-animated-logos.md",
+      "chars": 473,
+      "band": 0
+    },
+    {
+      "path": "marketing_growth/wix_sms/wix-sms-sending-texts-via-wix-sms-vs-wix-business-phone-number.md",
+      "chars": 2197,
+      "band": 2
+    },
+    {
+      "path": "members_community/branded_app/branded-app-by-wix-refund-policy.md",
+      "chars": 1697,
+      "band": 2
+    },
+    {
+      "path": "members_community/general/adding-and-setting-up-the-wix-ai-chat-assistant.md",
+      "chars": 6538,
+      "band": 3
+    },
+    {
+      "path": "members_community/roles_permissions/roles-permissions-request-allowing-collaborators-to-purchase-shipping-labels.md",
+      "chars": 630,
+      "band": 0
+    },
+    {
+      "path": "members_community/site_members/site-members-request-displaying-a-virtual-tour-of-the-members-area-to-new-site-members.md",
+      "chars": 757,
+      "band": 1
+    },
+    {
+      "path": "members_community/spaces_app/spaces-by-wix-editing-your-profile.md",
+      "chars": 3463,
+      "band": 2
+    },
+    {
+      "path": "members_community/wix_chat/wix-chat-adding-elements-to-your-chat-message.md",
+      "chars": 3843,
+      "band": 3
+    },
+    {
+      "path": "members_community/wix_contacts/contacting-the-wix-affiliate-support-team.md",
+      "chars": 667,
+      "band": 0
+    },
+    {
+      "path": "members_community/wix_forum/wix-forum-deleting-your-forum.md",
+      "chars": 1102,
+      "band": 1
+    },
+    {
+      "path": "members_community/wix_groups/wix-groups-managing-your-group-rules.md",
+      "chars": 1765,
+      "band": 2
+    },
+    {
+      "path": "members_community/wix_inbox/wix-inbox-managing-your-notification-settings.md",
+      "chars": 4916,
+      "band": 3
+    },
+    {
+      "path": "members_community/wix_member_apps/wix-member-apps-request-device-picker-in-mobile-app-editor.md",
+      "chars": 673,
+      "band": 0
+    },
+    {
+      "path": "site_building/accessibility/accessibility-request-making-wix-site-builders-and-site-dashboards-accessible.md",
+      "chars": 785,
+      "band": 1
+    },
+    {
+      "path": "site_building/adi/adi-troubleshooting-outdated-info-and-thumbnail-on-facebook.md",
+      "chars": 1873,
+      "band": 2
+    },
+    {
+      "path": "site_building/editor_x/editor-x-adding-and-customizing-the-pro-gallery.md",
+      "chars": 17549,
+      "band": 3
+    },
+    {
+      "path": "site_building/general/wix-content-guidelines.md",
+      "chars": 528,
+      "band": 0
+    },
+    {
+      "path": "site_building/site_performance/comparing-the-performance-of-your-email-campaigns.md",
+      "chars": 992,
+      "band": 1
+    },
+    {
+      "path": "site_building/studio_editor/studio-editor-working-with-overflow-content.md",
+      "chars": 3275,
+      "band": 2
+    },
+    {
+      "path": "site_building/wix_blocks/wix-blocks-request-hidden-collections.md",
+      "chars": 683,
+      "band": 0
+    },
+    {
+      "path": "site_building/wix_editor/wix-editor-request-removing-the-numbering-in-slideshow-galleries.md",
+      "chars": 531,
+      "band": 0
+    },
+    {
+      "path": "site_building/wix_media/wix-media-request-replacing-the-staticwixstaticcommedia-part-of-an-image-url-with-your-domain-name.md",
+      "chars": 1018,
+      "band": 1
+    },
+    {
+      "path": "site_building/wix_multilingual/wix-multilingual-adding-a-translation-disclaimer.md",
+      "chars": 3117,
+      "band": 2
+    },
+    {
+      "path": "site_building/wix_studio/wix-studio-using-crm-tools.md",
+      "chars": 4306,
+      "band": 3
+    }
+  ],
+  "draft_notes": "# Field notes: /corpus\nThese are cues from a real exploration of this corpus. Refer to them when a question arrives. They are not exhaustive; they help you navigate instead of going in cold. Where the corpus contradicts them, trust the corpus.\n\n## What this corpus is about\nThis is a snapshot of the English Wix Help Center: click-by-click instructions, product explanations, troubleshooting, feature requests, and known issues. The nine top-level folders cover accounts/domains, app integrations, bookings/events (including Hotels and Restaurants), CMS/development/forms, commerce, content/media, marketing, members/community, and site building. The 76 product-level folders are good starting points, not strict subject boundaries. This is primarily product support, not a source tree or a live status feed.\n\n## Formats and structure\n- All 5,599 files are UTF-8 `.md`. Each has `---`-delimited YAML front matter with `title`, `url`, `wix_id`, and `article_type`, then a single Markdown H1 repeating the title. Types: 3,696 `article`, 1,843 `feature_request`, and 60 `known_issue`. The filename stem is unique across the corpus; use it for document IDs and the front-matter URL for source links.\n- Median length is 1,459 characters; 75% are at or under 3,486 and 90% at or under 5,701. The shortest file (244 characters) is a known issue with no body; the longest (30,474 characters) covers SEO panel settings across page types.\n- Articles typically start with a summary and scope or prerequisites, then procedures and sometimes FAQs. The export flattens subheadings, tab labels, bullets, and steps into prose: expect strings like `Save.Step 2` or `DashboardWix app`, plus nonbreaking spaces. There are no detected Markdown tables, embedded images, or fenced code blocks. References to screenshots, videos, icons, and “learn more here” often remain without the assets or link targets.\n\n## Questions it can answer\n- **Procedures and navigation:** Where in the dashboard do I schedule a video to go live?\n- **Feature availability and limits:** How many rules can I add to a form for free? Can visitors submit rich content through a CMS input?\n- **Product and version differences:** Where is page overflow configured in Studio Editor versus Editor X?\n- **Troubleshooting and prerequisites:** What should I check if a Wix automation never triggers? Do I need Wix Stores to use Gifted?\n\n## How to search it\n1. **Start with titles and stems for a named product or task.** Use `Path.rglob('*.md')` and rank on product name plus task terms; use the likely leaf folder as a boost. Check titles as well as slugs: `campaign-disapproved-by-google` doesn't name Google Ads in the same way its title does. Use the URL or stem to distinguish versions when titles match.\n2. **Search normalized body text when the user supplies an error, UI label, limit, or symptom.** Casefold, normalize whitespace and punctuation variants, and try several distinctive tokens or short phrases. Search globally if the first folder misses: the Google Ads disapproval article is under `marketing_growth/email_marketing`, and an email campaign comparison is under `site_building/site_performance`. Print bounded character windows around matches; a grep line can contain several steps.\n3. **Compare candidates for availability or version questions.** Search the capability with and without `request`, and with the relevant editor, app, or `new`/`old` terms. Read short and typical files in full. For long guides, read the opening scope, the complete relevant procedure or tab branch, and the ending FAQs or caveats; don't stop at the first keyword hit or the opening contents list.\n\n## Pitfalls\n- A request is not necessarily an unsupported feature: the multilingual Bookings request says the feature is now available. Conversely, check the exact limitation in an open request rather than inferring a broader “no.” An empty known-issue body does not establish current status or a fix.\n- Exact duplication is rare, but near-duplicates can describe different interfaces. The two “Wix Automations: Troubleshooting Wix Automations” articles have identical titles but cover the previous and new builders. Original Wix Hotels and Wix Hotels by HotelRunner likewise have different instructions. Confirm scope before combining steps, and keep dashboard, editor, live-site, and mobile instructions separate.\n- Generic feedback/voting copy and repeated support language are weak matches. Missing screenshots and flattened icon labels are export artifacts; don't reconstruct details the text does not provide.",
+  "explore_steps": 6,
+  "self_test": [
+    {
+      "question": "If I hit a Google Workspace sending limit, can I still receive emails?",
+      "answer": "Yes. You can't send new messages after hitting the limit, but you can still access your account and receive incoming mail.",
+      "doc_id": "google-workspace-business-email-sending-limits",
+      "found": true,
+      "agent_answer": "Yes. If you hit a Google Workspace sending limit, you won’t be able to send new messages, but you can still access your account and receive incoming email.",
+      "cited": [
+        "google-workspace-business-email-sending-limits"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor f in Path('/corpus').rglob('*.md'):\n t=f.read_text();\n if 'sending limit' in t.lower() or ('google-workspace' in f.stem and re.search('receive|limit',f.stem)):\n  print(f.stem)\n  for i,p in enumerate(p.strip() for p in re.split(r'\\n\\s*\\n',t) if "
+      ]
+    },
+    {
+      "question": "Do I need Wix Stores to use Gifted for digital gift cards?",
+      "answer": "Yes. You need to add Wix Stores to your site to use the Gifted app.",
+      "doc_id": "third-party-app-gifted-by-gifted",
+      "found": true,
+      "agent_answer": "Yes. To sell digital gift cards through the third-party Gifted app, you need to add Wix Stores to your site.",
+      "cited": [
+        "third-party-app-gifted-by-gifted",
+        "third-party-app-gifted-by-gifted"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor p in Path('/corpus').rglob('*.md'):\n s=p.read_text(); title=s.splitlines()[1:3]\n if re.search(r'\\bgifted\\b',' '.join(title)+' '+p.stem,re.I):\n  print(p.stem)\n  for i,t in enumerate(x.strip() for x in re.split(r'\\n\\s*\\n',s) if x.strip()):\n   if "
+      ]
+    },
+    {
+      "question": "Can I translate my Wix Bookings site with Wix Multilingual now?",
+      "answer": "Yes. Wix says you can now translate your Bookings site with Wix Multilingual.",
+      "doc_id": "request-creating-a-multilingual-site-in-wix-bookings",
+      "found": true,
+      "agent_answer": "Yes. You can now translate your Wix Bookings site with Wix Multilingual. After setting it up, go to Translation Manager → Bookings in your site dashboard to translate services, categories, pricing options, and booking policies. You can start with auto-translation and review the results, or translate manually. Use your site editor to review and update booking pages and elements. Booking forms must be translated manually in the editor for each language. When you’re ready, make the new language visible and publish your site.",
+      "cited": [
+        "request-creating-a-multilingual-site-in-wix-bookings",
+        "wix-bookings-translating-your-site",
+        "wix-bookings-translating-your-site",
+        "wix-bookings-translating-your-site",
+        "wix-bookings-translating-your-site",
+        "wix-bookings-translating-your-site"
+      ],
+      "commands": [
+        "find /corpus -iname '*booking*' | grep -Ei 'translat|multilingual|language'",
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor p in Path('/corpus').rglob('*.md'):\n if p.stem in ['wix-bookings-translating-your-site','changing-languages-in-wix-bookings','request-creating-a-multilingual-site-in-wix-bookings']:\n  print(p.stem)\n  for i,x in enumerate(y.strip() for y in re.s"
+      ]
+    },
+    {
+      "question": "Where do I schedule a video that's already in a Wix Video channel?",
+      "answer": "In your dashboard, go to Video Library → Channels and open the channel. Hover over the video, click Show more → Set video publish time, choose the date and time, and click Save.",
+      "doc_id": "wix-video-scheduling-a-publish-time-for-videos",
+      "found": true,
+      "agent_answer": "In your site’s dashboard, go to Video Library → Channels and open the channel that contains the video. Hover over the video, click the Show more icon, and select Set video publish time. Choose a date and time, then click Save.",
+      "cited": [
+        "wix-video-scheduling-a-publish-time-for-videos"
+      ],
+      "commands": [
+        "find /corpus -iname '*video*' | grep -Ei 'schedul|channel'",
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor f in Path('/corpus').rglob('wix-video-scheduling-a-publish-time-for-videos.md'):\n for i,p in enumerate(x.strip() for x in re.split(r'\\n\\s*\\n',f.read_text()) if x.strip()): print(i,p)\nPY"
+      ]
+    },
+    {
+      "question": "Can I hide overflow on smaller breakpoints only in Studio Editor?",
+      "answer": "Yes. Select the smaller breakpoint and adjust its overflow setting there. Settings cascade from larger to smaller breakpoints, but you can override them on a smaller breakpoint.",
+      "doc_id": "studio-editor-working-with-overflow-content",
+      "found": true,
+      "agent_answer": "Yes. In Studio Editor, click the breakpoint icon at the top of the editor for the largest screen size where you want to hide overflow. In the Inspector’s Design tab, open Layout for a section or container, or Size for a page, then set Overflow content to Hide. The change leaves larger breakpoints unchanged and cascades to smaller ones. If you want to keep overflow visible on an even smaller breakpoint, switch to it and set Overflow content back to Show.",
+      "cited": [
+        "studio-editor-working-with-overflow-content",
+        "studio-editor-working-with-overflow-content",
+        "studio-editor-working-with-overflow-content",
+        "studio-editor-working-with-overflow-content",
+        "studio-editor-designing-across-breakpoints"
+      ],
+      "commands": [
+        "find /corpus -iname '*overflow*'; find /corpus -iname '*breakpoint*'",
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor p in Path('/corpus/site_building/studio_editor').glob('*.md'):\n if p.stem not in ['studio-editor-working-with-overflow-content','studio-editor-designing-across-breakpoints']: continue\n print(p.stem)\n for i,t in enumerate(x.strip() for x in re.s"
+      ]
+    }
+  ],
+  "cost_usd": 0.15221975999999998
+}

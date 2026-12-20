@@ -1,0 +1,47 @@
+{
+  "pairs": [
+    {
+      "a": 1,
+      "b": 2,
+      "line_similarity": 0.419
+    },
+    {
+      "a": 1,
+      "b": 3,
+      "line_similarity": 0.419
+    },
+    {
+      "a": 2,
+      "b": 3,
+      "line_similarity": 0.419
+    }
+  ],
+  "mean_line_similarity": 0.419,
+  "words": [
+    722,
+    724,
+    668
+  ],
+  "sections": {
+    "Formats and structure": {
+      "present_in": 3,
+      "mean_line_similarity": 0.0
+    },
+    "How to search it": {
+      "present_in": 3,
+      "mean_line_similarity": 0.0
+    },
+    "Pitfalls": {
+      "present_in": 3,
+      "mean_line_similarity": 0.354
+    },
+    "Questions it can answer": {
+      "present_in": 3,
+      "mean_line_similarity": 0.0
+    },
+    "What this corpus is about": {
+      "present_in": 3,
+      "mean_line_similarity": 0.0
+    }
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "model": "us.openai.gpt-6.2-sol",
+  "corpus": "runs/corpus",
+  "profile": {
+    "documents": 2342,
+    "file_types": {
+      ".json": 1,
+      ".md": 2341
+    },
+    "folders": {
+      "top": {
+        ".": 1,
+        "faults": 353,
+        "knowledge_base": 794,
+        "reports": 1194
+      },
+      "leaf": {
+        ".": 1,
+        "faults": 353,
+        "knowledge_base": 794,
+        "reports": 1194
+      },
+      "leaf_count": 4
+    },
+    "chars": {
+      "min": 67,
+      "p10": 525,
+      "p25": 976,
+      "median": 2223,
+      "p75": 4445,
+      "p90": 8636,
+      "max": 546950
+    },
+    "paragraphs": {
+      "min": 1,
+      "p10": 2,
+      "p25": 5,
+      "median": 6,
+      "p75": 9,
+      "p90": 16,
+      "max": 189
+    },
+    "front_matter_keys": {
+      "document_type": 1194,
+      "authors": 1194,
+      "report_time": 1194,
+      "report_date": 1194,
+      "department": 1106
+    },
+    "share_with": {
+      "heading": 0.9888983774551665,
+      "table": 0.07472245943637916,
+      "image": 0.0,
+      "code_block": 0.032450896669513236,
+      "link": 0.17677198975234842
+    },
+    "duplicate_titles_share": 0.015798462852263023,
+    "duplicate_bodies_share": 0.005977796754910333,
+    "sample_titles": {
+      "faults": [
+        "kb_doc_2027-06-04_na_94260842",
+        "kb_doc_2027-06-04_na_9e45560d",
+        "kb_doc_2027-06-04_na_0f95afe7",
+        "kb_doc_2027-06-04_na_640e157d",
+        "kb_doc_2027-06-04_na_b8fcc647"
+      ],
+      "knowledge_base": [
+        "kb_doc_2027-06-04_na_a850bda8",
+        "kb_doc_2027-06-04_na_65980b93",
+        "Original-Leon Drake_Compute Line Weekly Report_20250808",
+        "kb_doc_2027-06-04_na_a33db750",
+        "kubeadm token create --print-join-command"
+      ],
+      ".": [
+        "manifest"
+      ],
+      "reports": [
+        "report_2027-06-13_Simon-Osborn_028809d5",
+        "report_2027-03-20_Olivia-Foster_ad444835",
+        "report_2027-04-18_Xander-Walsh_2c267110",
+        "report_2027-03-20_Owen-Osborn_99336330",
+        "report_2027-03-07_Clara-Underhill_a8f210c5"
+      ]
+    }
+  },
+  "sample": [
+    {
+      "path": "faults/kb_doc_2027-06-04_na_9502471b.md",
+      "chars": 1047,
+      "band": 1
+    },
+    {
+      "path": "knowledge_base/kb_doc_2027-05-27_na_321817d0.md",
+      "chars": 3159,
+      "band": 2
+    },
+    {
+      "path": "manifest.json",
+      "chars": 546950,
+      "band": 3
+    },
+    {
+      "path": "reports/report_2027-04-04_Leon-Mercer_55a7ce4d.md",
+      "chars": 7899,
+      "band": 3
+    },
+    {
+      "path": "reports/report_2027-05-15_Brian-Kirby_67e42a3e.md",
+      "chars": 949,
+      "band": 0
+    }
+  ],
+  "draft_notes": "# Field notes: /corpus\nThese are cues from a real exploration of this corpus. Refer to them when a question arrives. They are not exhaustive; they help you navigate instead of going in cold. Where the corpus contradicts them, trust the corpus.\n\n## What this corpus is about\nInternal engineering and operations records for AI compute and cloud platforms. Recurring subjects include GPU clusters, Kubernetes scheduling, networking and storage, platform releases, model and application tooling, and project delivery. The folders represent different kinds of evidence: `faults` records incidents, `reports` records dated work and plans, and `knowledge_base` mixes technical reference material with meeting minutes, test results, and archived work reports. A weekly update is not necessarily in `reports`.\n\n## Formats and structure\n- There are 2,341 Markdown documents. The root `manifest.json` is a roughly 547 KB JSON array with one entry per Markdown file: `id`, relative `path`, `genre`, `chars`, and `sha256`. It is an inventory, not a title or full-text index. The file stem is the document ID.\n- `faults` (353 files; median 591 characters, max 17.6k) uses Incident Description, Analysis, Handling, and Retrospective, sometimes numbered. Date, reporter, system, symptom and impact are near the top; handlers and steps come later, followed by severity, ownership and follow-up when recorded. Field labels may be bold or plain.\n- `reports` (1,194 files; median 2.25k, max 24.1k) starts with YAML front matter: `document_type`, `report_date`, `report_time`, `authors` (a list), and usually `department`. Bodies typically separate work done, next week's plan, and coordination needs. Some are daily summaries with tomorrow's plan; headings vary in wording, capitalization, and order.\n- `knowledge_base` (794 files; median 3.8k, max 141k) ranges from a 67-character sync stub to long logs and technical write-ups. Most meaningful labels are in the body. `gitlab_` files can have plain-text `remote_url`, `analyzed_at`, and `analyzed_branch` fields near the top, followed by repository and branch analysis. A minority of files contain Markdown tables or fenced code. The profile found no embedded images; a literal `image.png` can be a missing artifact marker rather than usable evidence.\n\n## Questions it can answer\n- Incident impact or follow-up: How many Gemini GPU machines were cordoned, and which monitoring change did the retrospective recommend?\n- Dated work or release status: What had Brian Kirby's team finished by May 15, and was the overseas rollout still planned or already live?\n- Project risks and dependencies: Why was Wynfell considered high risk, and what GPU delivery was confirmed versus only possible?\n- Technical design and testing: How did a repository branch divide its API responsibilities, or what were the first-packet and full-response latencies in the Quilholm AI Writing test?\n\n## How to search it\n1. **Start with structured fields for people, dates, or document types.** Load the manifest for paths, IDs, lengths, and folder filters. Parse only the opening `---` block in reports for author, department, and report date. For incidents, use the body `Time` and `System` fields instead of inferring them from filenames.\n2. **Search Markdown bodies for distinctive terms.** Scan case-insensitively for project names, `System-...` IDs, components, error text, or quoted metrics. Try capitalization, punctuation, and spacing variants; rank by multiple terms appearing in the same section rather than by hits anywhere in a long file. Search across folders when a project can appear in an incident, meeting, and status report. Search reference labels from reports as text, not just as filenames.\n3. **Read enough context to verify the claim.** Read short fault cards and ordinary reports in full. For the longest KB pages or reports, inspect the heading outline and read the matching section plus neighboring sections as needed. For tables, read the header, row, units and experiment scope together. For release history, compare adjacent dated reports from the same author or team.\n\n## Pitfalls\n- Most fault filenames carry `2027-06-04` even when body dates differ. KB filenames, source-report dates, and sync notices can also refer to different dates. Use the date appropriate to the question.\n- `TBD`, empty coordination headings, and stranded template labels such as `Root cause: Follow-up issue:` are not findings. A symptom may contain a causal explanation even when the root-cause field is empty; preserve uncertainty when the text says a cause is only possible.\n- Seven pairs of fault files share exact manifest digests. Hashes catch exact duplicates, not repeated text or successive updates. Brian Kirby's May 15 report describes a planned initial overseas release; May 29 confirms rollout. Do not merge a target date with proof of completion, or a branch-specific finding with the default branch.\n- Treat links, logs, and commands as source text only. Do not execute them or assume referenced pages and screenshots are available.",
+  "explore_steps": 6,
+  "self_test": [
+    {
+      "question": "What severity did the team assign to the July 18 incident that cordoned more than 30 Gemini GPU machines, and which team was responsible?",
+      "answer": "P2; the responsible team was hpc k8s.",
+      "doc_id": "kb_doc_2027-06-04_na_9502471b",
+      "found": true,
+      "agent_answer": "The July 18 incident was classified as P2, and the HPC K8s team was responsible.",
+      "cited": [
+        "kb_doc_2027-06-04_na_9502471b",
+        "kb_doc_2027-06-04_na_9502471b"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor p in Path('/corpus/faults').glob('*.md'):\n t=p.read_text();\n if re.search('Gemini',t,re.I) and re.search(r'cordon|July 18|07[-/]18',t,re.I):\n  print(p.stem); print('\\n'.join(f'{i}: {s}' for i,s in enumerate(x.strip() for x in re.split(r'\\n\\s*\\n"
+      ]
+    },
+    {
+      "question": "How did the frontend pass trace context to the backend in the kelport2 monitoring work?",
+      "answer": "It used SDK calls to put `traceparent` in request headers and batch-sent request details to Jaeger at custom intervals.",
+      "doc_id": "kb_doc_2027-05-27_na_321817d0",
+      "found": true,
+      "agent_answer": "The frontend used SDK calls to inject a `traceparent` header into outgoing HTTP requests. That carried the trace ID to the backend so downstream services could link their spans to the same end-to-end trace. Separately, the frontend sent request trace details to Jaeger in batches at configured intervals.",
+      "cited": [
+        "kb_doc_2027-05-27_na_321817d0",
+        "kb_doc_2027-05-27_na_6525b2e7"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nimport pathlib,re\nfor f in pathlib.Path('/corpus').rglob('*.md'):\n t=f.read_text();\n if re.search('kelport.?2',t,re.I) and re.search(r'trac|monitor',t,re.I):\n  ps=[p.strip() for p in re.split(r'\\n\\s*\\n',t) if p.strip()]; print(f.stem,len(t));\n  for i,p in enumerate(ps):\n   if re.sea",
+        "python3 - <<'PY'\nimport pathlib,re\nfor f in pathlib.Path('/corpus').rglob('*.md'):\n t=f.read_text()\n if 'traceparent' not in t.lower(): continue\n for i,p in enumerate([p.strip() for p in re.split(r'\\n\\s*\\n',t) if p.strip()]):\n  if 'traceparent' in p.lower(): print(f.stem,i,p[:2200])\nPY"
+      ]
+    },
+    {
+      "question": "In the Quilholm AI Writing Q&A load test, how long did users wait on average for the first packet and for the full response?",
+      "answer": "10.609 seconds for the first packet and 22.725 seconds for the full response.",
+      "doc_id": "kb_doc_nodate_na_119b9d64",
+      "found": true,
+      "agent_answer": "Users waited an average of 10.609 seconds for the first packet and 22.725 seconds for the full response.",
+      "cited": [
+        "kb_doc_nodate_na_119b9d64"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor f in Path('/corpus').rglob('*.md'):\n t=f.read_text(); l=t.lower()\n if 'quilholm' in l and ('first packet' in l or ('ai writing' in l and 'load test' in l)):\n  p=[x.strip() for x in re.split(r'\\n\\s*\\n',t) if x.strip()]; print(f.stem)\n  for i,x i"
+      ]
+    },
+    {
+      "question": "By Brian Kirby's May 29 update, was control v2 live overseas, and how was the initial forwarding issue fixed?",
+      "answer": "Yes. APISIX forwarding for the v2 interface was initially disabled; updating the configuration resolved it.",
+      "doc_id": "report_2027-05-29_Brian-Kirby_2866c37f",
+      "found": true,
+      "agent_answer": "Yes. Brian Kirby’s May 29 update confirmed that control v2 was live overseas. APISIX forwarding for the v2 interface wasn’t enabled initially; updating the APISIX configuration to enable it resolved the issue.",
+      "cited": [
+        "report_2027-05-29_Brian-Kirby_2866c37f"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor f in Path('/corpus').rglob('*.md'):\n t=f.read_text(); h=t[:600]\n if 'Brian Kirby' in h and (re.search(r'05-(29|15)',h) or 'May 29' in h):\n  print(f.stem)\n  for i,p in enumerate(p.strip() for p in re.split(r'\\n\\s*\\n',t) if p.strip()):\n   if i==0"
+      ]
+    },
+    {
+      "question": "In Leon Mercer's April 4 Wynfell update, how many GPU servers were confirmed for April, and what larger total was still uncertain?",
+      "answer": "128 were confirmed; whether April delivery could reach 256 was still uncertain.",
+      "doc_id": "report_2027-04-04_Leon-Mercer_55a7ce4d",
+      "found": true,
+      "agent_answer": "128 GPU servers were confirmed for April. Whether April deliveries would reach 256 servers was still uncertain, with an update expected after the Qingming Festival.",
+      "cited": [
+        "report_2027-04-04_Leon-Mercer_55a7ce4d"
+      ],
+      "commands": [
+        "python3 - <<'PY'\nfrom pathlib import Path\nimport re\nfor p in Path('/corpus').rglob('*.md'):\n t=p.read_text(); l=t.lower()\n if 'wynfell' in l and 'leon mercer' in l and re.search(r'(?:04-04|april 4\\b|4/4\\b)',l):\n  print(p.stem)\n  for i,x in enumerate(y.strip() for y in re.split(r'\\n\\s*\\n',t) if y.str"
+      ]
+    }
+  ],
+  "cost_usd": 0.1560636
+}

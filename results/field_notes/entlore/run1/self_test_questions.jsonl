@@ -1,0 +1,5 @@
+{"question": "What severity was assigned to the July 18, 2026 incident that left more than 30 Gemini GPU machines cordoned?", "answer": "P2.", "doc_id": "kb_doc_2027-06-04_na_9502471b"}
+{"question": "What header did the frontend SDK add to requests so traces could be stitched together downstream?", "answer": "The `traceparent` header.", "doc_id": "kb_doc_2027-05-27_na_321817d0"}
+{"question": "Who was assigned to choose the GPU driver version in the cluster construction checklist that lists owners?", "answer": "Derek Carter.", "doc_id": "kb_doc_2027-06-04_na_74020523"}
+{"question": "Where and when did Brian Kirby expect the first management-control v2 release to happen?", "answer": "In the overseas environment on Thursday, May 21, as planned in the May 15 report.", "doc_id": "report_2027-05-15_Brian-Kirby_67e42a3e"}
+{"question": "In Leon Mercer's April 4 update, what was the revised delivery timing and expected size of Wynfell's first GPU-node batch for Ullthorne?", "answer": "Around April 17, with 32 units and a possible increase to 64.", "doc_id": "report_2027-04-04_Leon-Mercer_55a7ce4d"}
