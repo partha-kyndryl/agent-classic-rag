@@ -65,6 +65,30 @@ Rebuild the WixQA data with `python -m corpora.wixqa.ingest --out data/wixqa` (d
 
 **Repeated exploration** (E7-nonotes traces, EntLORE 48 and WixQA 200): question-independent actions are 0.5% (EntLORE) and 0.2% (WixQA) of time. Even with every step that contains one counted whole, the most is about 4% (EntLORE) and about 9% (WixQA). The 20-label hand-check found the labeller over-counts orientation. Not a problem; no tools built.
 
-## Known harness bug (not fixed)
+## Harness bug: fixed in PR #49
 
-On WixQA, 2 to 5 questions per agent run (1–2.5%) end in `ValidationException: ... toolUse.input is invalid`. Bedrock rejects a tool call that the harness echoes back. Never seen on EntLORE or on R3G. A few more errors are `docker rm` timeouts. Both kinds are scored as failures, as recorded. Leaving errored questions out raises each agent's fact share by 0.7 to 1.8 points. E7-nonotes against R3G on the 195 clean questions: −3.2 points. Fix before the final test.
+On WixQA, 2 to 5 questions per agent run (20 in all) ended in `ValidationException: ... toolUse.input is invalid`. Bedrock rejected a tool call the harness echoed back. The bug was intermittent: replaying the same questions did not reproduce it. Since PR #49, the echo is always exactly `{"command": <string>}`. If Bedrock still rejects it, the conversation is resent once as plain text. Only the crashed questions were re-run (`rerun_crashed.sh`, `*_crashrerun_*`), and `patch_and_score.sh` patched them into `*_fixed_*`. None of the 20 needed the fallback.
+
+| Run | Fact share before | after | Fully correct before | after |
+|---|---|---|---|---|
+| Day 1 E5 | 0.699 | 0.714 | 64 | 64 |
+| Day 1 E5-noguides | 0.685 | 0.699 | 60 | 62 |
+| Day 1 E6 | 0.722 | 0.729 | 70 | 70 |
+| Day 1 E7 | 0.718 | 0.731 | 67 | 68 |
+| Day 1 E7-nonotes | 0.706 | 0.721 | 59 | 60 |
+| Day 2 E5 | 0.724 | 0.741 | 27 | 27 |
+
+R3G (unchanged): day 1 0.747 and 72; day 2 0.786 and 35. Day 1, E7-nonotes (fixed) against R3G: −2.7 points (p = 0.058); fully correct 10 against 22 (p = 0.05). Three `docker rm` timeouts (E5, E5-noguides, E7) were not re-run.
+
+## Why R3G wins where it wins (`loss_causes.py`)
+
+The 22 questions R3G got fully correct and E7-nonotes did not, labelled by E7-nonotes' trace:
+
+| Cause | Count |
+|---|---|
+| Gold article never found | 5 (2 of them because the gold article only arrives on day 2) |
+| Found it, printed only part | 6 |
+| Read all of it, still answered wrong | 11 |
+| Crashed | 0 |
+
+In 10 of the 11 "read it all" cases, the answer left out exactly one fact, and the answer was shorter than R3G's. The other way round (9 questions, before the crash fix): R3G never found the gold article in 3 (2 day-2 articles), saw part of it in 4, and saw all of it in 2.
