@@ -31,7 +31,8 @@ SKILLS = Path(__file__).resolve().parent / "skills"
 RUNGS = {"E1": ("E1", True), "E2": ("E2", True), "E3": ("E3", True), "E4": ("E4", True),
          "E5": ("E5", True), "E5-noguides": ("E5", False),
          "E5-mesh": ("E5", True), "E6": ("E6", True),
-         "E7": ("E7", "notes"), "E7-nonotes": ("E7", False)}  # rung -> (skill, /guides: True, "notes" or False)
+         "E7": ("E7", "notes"), "E7-nonotes": ("E7", False),
+         "E8": ("E8", False)}  # rung -> (skill, /guides: True, "notes" or False)
 MESH_RUNGS = {"E5-mesh"}
 
 

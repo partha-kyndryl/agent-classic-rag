@@ -268,3 +268,17 @@ def test_a_rejected_tool_echo_is_resent_as_plain_text_once(setup):
     assert any("PostgreSQL" in b.get("text", "") for m in retried for b in m["content"])
     trace = json.load(open(rec.trace_path))
     assert "toolUse.input" in trace["steps"][-1]["tool_echo_fallback"]
+
+
+def test_e8_is_e7_plus_the_true_output_cap(setup):
+    cfg, _ = setup
+    e7 = (system.SKILLS / "E7.md").read_text()
+    e8 = (system.SKILLS / "E8.md").read_text()
+    cap = cfg["agent_exec"]["sandbox"]["max_output_chars"]
+    fact = (f"Each command's output is capped at {cap:,} characters; anything longer is cut from "
+            "the middle and marked `[TRUNCATED]`.")
+    assert fact in e8 and e8.replace(fact + " ", "") == e7  # one sentence added, nothing else
+    fake = ScriptedBedrock([final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}')])
+    rec = system.answer(Q, "E8", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    prompt = fake.calls[0]["system"][0]["text"]
+    assert rec.rung == "E8" and fact in prompt and "# Field Notes\n" not in prompt
