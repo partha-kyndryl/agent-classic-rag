@@ -72,3 +72,23 @@ def test_oracle_prompt_has_every_gold_doc_labelled_and_records_system_oracle(cfg
 
     q2_prompt = fake.calls[1]["messages"][0]["content"][0]["text"]
     assert "Evidence:\n" in q2_prompt and "---" not in q2_prompt.split("Evidence:\n")[1]
+
+
+def test_oracle_uses_the_given_answer_model_and_skips_gold_docs_missing_from_the_corpus(cfg, monkeypatch, tmp_path):
+    monkeypatch.setattr(oracle, "load_config", lambda: cfg)
+    packets = tmp_path / "entlore" / "golden_packets.jsonl"
+    packets.write_text(json.dumps({"id": "q1", "required_facts": [
+        {"required_evidence": ["kb_doc_a"]}, {"required_evidence": ["added_on_day_2"]}]}) + "\n"
+        + json.dumps({"id": "q2", "required_facts": [{"required_evidence": ["added_on_day_2"]}]}) + "\n")
+    fake = FakeBedrock(text='{"answer": "PostgreSQL", "citations": ["kb_doc_a#p1"]}')
+    monkeypatch.setattr(oracle, "LLM", lambda c: LLM(c, client=fake))
+    out_path = cfg["paths"]["runs"] + "/oracle.jsonl"
+
+    oracle.main(["--split", "test", "--out", out_path, "--answer-model", "us.openai.gpt-6.2-sol"])
+
+    rows = [json.loads(line) for line in open(out_path)]
+    assert [r["model"] for r in rows] == ["us.openai.gpt-6.2-sol"] * 2
+    assert all(c["modelId"] == "us.openai.gpt-6.2-sol" for c in fake.calls)
+    assert "--- kb_doc_a" in fake.calls[0]["messages"][0]["content"][0]["text"]
+    assert "added_on_day_2" not in fake.calls[0]["messages"][0]["content"][0]["text"]
+    assert "---" not in fake.calls[1]["messages"][0]["content"][0]["text"].split("Evidence:\n")[1]

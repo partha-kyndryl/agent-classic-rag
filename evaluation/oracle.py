@@ -41,9 +41,12 @@ def main(argv=None):
     ap.add_argument("--questions", type=Path)
     ap.add_argument("--packets", type=Path)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--answer-model", help="override models.answer, e.g. us.openai.gpt-6.2-sol")
     args = ap.parse_args(argv)
 
     cfg = load_config()
+    if args.answer_model:
+        cfg["models"]["answer"] = args.answer_model
     llm = LLM(cfg)
     corpus = Corpus(ROOT / cfg["paths"]["source_corpus"])
 
@@ -58,7 +61,8 @@ def main(argv=None):
 
     records = []
     for question in load_questions(cfg, split=args.split, path=args.questions):
-        doc_ids = _evidence_doc_ids(packets[question.id])
+        # gold not in this corpus (e.g. WixQA docs added on day 2) is left out, as for the systems
+        doc_ids = [d for d in _evidence_doc_ids(packets[question.id]) if d in corpus._by_id]
         evidence = build_evidence(doc_ids, corpus)
         messages = [{"role": "user",
                      "content": [{"text": f"Question: {question.question}\n\nEvidence:\n{evidence}"}]}]
