@@ -1,0 +1,17 @@
+paths:
+  entlore: data/legalbench_rag
+  source_corpus: data/legalbench_rag/corpus
+  work_corpus: runs/legalbench_rag/corpus
+  runs: runs/legalbench_rag
+  results: results/legalbench_rag
+  questions: data/legalbench_rag/selected_questions.json
+  ops_ledger: runs/legalbench_rag/ops_ledger.jsonl
+guides:
+  out: runs/legalbench_rag/guides
+agent_exec:
+  guides: runs/legalbench_rag/guides
+custodians:
+  cuad: cuad
+  maud: maud
+  contractnli: contractnli
+  privacy_qa: privacy_qa
