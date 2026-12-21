@@ -10,3 +10,6 @@ runs/
 data/holdout_questions.json
 data/author_*
 data/wixqa
+data/financebench
+data/techqa
+data/legalbench_rag

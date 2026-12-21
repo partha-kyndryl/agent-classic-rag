@@ -1,0 +1,26 @@
+# FinanceBench open-source set (github.com/patronus-ai/financebench, CC BY-NC 4.0): 150 questions over the
+# 366 SEC filings shipped with it that have a text layer. Select with HOLYFIELD_DATASET=financebench.
+# Build with corpora/financebench (pdftotext -layout, then the converter).
+paths:
+  entlore: data/financebench                 # gold (golden_packets.jsonl); never readable by systems
+  source_corpus: data/financebench/corpus
+  work_corpus: runs/financebench/corpus
+  runs: runs/financebench
+  results: results/financebench
+  questions: data/financebench/selected_questions.json
+  ops_ledger: runs/financebench/ops_ledger.jsonl
+guides:
+  out: runs/financebench/guides
+agent_exec:
+  guides: runs/financebench/guides
+custodians:                                  # GICS sector folder -> custodian
+  communication-services: communication_services
+  consumer-discretionary: consumer_discretionary
+  consumer-staples: consumer_staples
+  financials: financials
+  health-care: health_care
+  industrials: industrials
+  information-technology: information_technology
+  materials: materials
+  real-estate: real_estate
+  utilities: utilities
