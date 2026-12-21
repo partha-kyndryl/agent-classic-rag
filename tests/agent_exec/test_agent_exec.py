@@ -160,7 +160,7 @@ def test_trace_records_the_skill_hash(setup):
 def test_unknown_rung_is_refused(setup):
     cfg, _ = setup
     with pytest.raises(ValueError):
-        system.build(cfg, "E9", Ledger(cfg))
+        system.build(cfg, "E99", Ledger(cfg))
 
 
 @pytest.mark.skipif(shutil.which("docker") is None
@@ -282,3 +282,18 @@ def test_e8_is_e7_plus_the_true_output_cap(setup):
     rec = system.answer(Q, "E8", cfg, LLM(cfg, client=fake), Ledger(cfg))
     prompt = fake.calls[0]["system"][0]["text"]
     assert rec.rung == "E8" and fact in prompt and "# Field Notes\n" not in prompt
+
+
+def test_e9_is_e7_answering_as_the_expert_without_the_print_less_line(setup):
+    cfg, _ = setup
+    e7 = (system.SKILLS / "E7.md").read_text()
+    e9 = (system.SKILLS / "E9.md").read_text()
+    kept = "Every part of your answer must rest on text you have actually seen in `/corpus`."
+    dropped = "Print what you need to read, and leave out what you will not use."
+    expert = "You are the expert. Answer comprehensively enough to avoid follow ups."
+    assert e9 == e7.replace(dropped, expert)  # one sentence swapped, nothing else
+    assert kept in e9 and dropped not in e9
+    fake = ScriptedBedrock([final('{"answer": "PostgreSQL", "citations": ["knowledge_base/kb_doc_a.md#p1"]}')])
+    rec = system.answer(Q, "E9", cfg, LLM(cfg, client=fake), Ledger(cfg))
+    prompt = fake.calls[0]["system"][0]["text"]
+    assert rec.rung == "E9" and expert in prompt and "# Field Notes\n" not in prompt
