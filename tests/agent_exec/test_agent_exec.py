@@ -199,6 +199,19 @@ PY""")
     assert not work.exists()
 
 
+@pytest.mark.skipif(shutil.which("docker") is None
+                    or subprocess.run(["docker", "info"], capture_output=True).returncode != 0,
+                    reason="needs a running Docker engine")
+def test_output_that_is_not_valid_utf8_is_kept_not_fatal(tmp_path):
+    # head -c can cut a multi-byte character in half; that must not crash the question
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    with DockerSandbox(corpus, None, timeout_s=5, max_output_chars=1000) as sb:
+        res = sb.run(r"printf 'caf\xc3 ok'; printf 'err\xe2' >&2")
+    assert res.exit_code == 0
+    assert res.stdout == "caf\ufffd ok" and res.stderr == "err\ufffd"
+
+
 def test_folder_map_counts_nested_domain_subdomain_files(tmp_path):
     from agent_exec.agent import _dir_summary
     for sub, n in (("wix_stores", 7), ("wix_payments", 6)):
