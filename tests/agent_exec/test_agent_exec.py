@@ -7,7 +7,7 @@ import pytest
 from common.ledger import Ledger
 from common.llm import LLM
 from common.questions import Question
-from agent_exec import system
+from agent_exec import sandbox, system
 from agent_exec.agent import build_system_prompt
 from agent_exec.sandbox import DockerSandbox, ExecResult
 
@@ -212,6 +212,19 @@ def test_output_that_is_not_valid_utf8_is_kept_not_fatal(tmp_path):
     assert res.stdout == "caf\ufffd ok" and res.stderr == "err\ufffd"
 
 
+def test_a_cleanup_that_hangs_after_a_timeout_does_not_lose_the_question(tmp_path, monkeypatch):
+    # wix-e-059: the command timed out, then `docker rm -f` timed out too and crashed the question
+    def hung(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+    monkeypatch.setattr(sandbox, "ensure_image", lambda image: "sha256:test")
+    monkeypatch.setattr(sandbox.subprocess, "run", hung)
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    with DockerSandbox(corpus, None, timeout_s=5) as sb:
+        res = sb.run("sleep 10")
+    assert res.timed_out and res.exit_code == 124 and "[TIMEOUT after 5s]" in res.stderr
+
+
 def test_folder_map_counts_nested_domain_subdomain_files(tmp_path):
     from agent_exec.agent import _dir_summary
     for sub, n in (("wix_stores", 7), ("wix_payments", 6)):
@@ -310,3 +323,11 @@ def test_e9_is_e7_answering_as_the_expert_without_the_print_less_line(setup):
     rec = system.answer(Q, "E9", cfg, LLM(cfg, client=fake), Ledger(cfg))
     prompt = fake.calls[0]["system"][0]["text"]
     assert rec.rung == "E9" and expert in prompt and "# Field Notes\n" not in prompt
+
+
+def test_e9_is_frozen():
+    # E9 is the final skill for the TysonvHolyfield comparison: results are reported against
+    # exactly this text. A new idea gets a new rung, never an edit here.
+    import hashlib
+    e9 = (system.SKILLS / "E9.md").read_bytes()
+    assert hashlib.sha256(e9).hexdigest() == "4eeaa893162d3fe64872b4608c5d9e2c86c8941a8207b26e9255366502db7d75"
