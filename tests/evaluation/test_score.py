@@ -193,3 +193,16 @@ def test_cli_writes_scores_and_grouped_summary(gold_and_corpus, tmp_path, monkey
     assert "citation gold overlap (lower bound)" in report
     assert "| oracle | R0 | test | 2 | 1 | 50.0% |" in report
     assert "| 0.030000 | 0.030000 | 3.000 | 3.800 |" in report
+
+
+def test_fact_collector_preserves_score():
+    packet = {"id": "q", "question_text": "Question?", "answer_status": "answerable",
+              "scoring_mode": "fact_match", "expected_answer_type": "text",
+              "required_facts": [{"fact_id": "f1", "fact_preview": "alpha", "points": 1},
+                                 {"fact_id": "f2", "fact_preview": "beta", "points": 1}]}
+    record = answer_record(dict(packet, gold_answer="alpha"), citations=[])
+    kwargs = dict(tier="l1", bucket="test", paragraph_count=lambda _: 0, judge=lambda *_: True)
+    facts = []
+    assert score.score_record(record, packet, facts=facts, **kwargs) == score.score_record(record, packet, **kwargs)
+    assert facts == [{"question_id": "q", "fact_id": "f1", "matched": True, "method": "exact"},
+                     {"question_id": "q", "fact_id": "f2", "matched": True, "method": "judge"}]

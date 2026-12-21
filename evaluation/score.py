@@ -166,7 +166,7 @@ def _evidence_scores(record: AnswerRecord, packet: dict,
 
 
 def score_record(record: AnswerRecord, packet: dict, *, tier: str, bucket: str,
-                 paragraph_count: Callable[[str], int], judge: JudgeFact) -> Score:
+                 paragraph_count: Callable[[str], int], judge: JudgeFact, facts: list | None = None) -> Score:
     unanswerable = packet["answer_status"] == "unanswerable"
     judged = False
     precision = recall = None
@@ -180,17 +180,21 @@ def score_record(record: AnswerRecord, packet: dict, *, tier: str, bucket: str,
         precision, recall, credit = set_metrics(record.answer, packet["set_scoring"])
         correct = precision == recall == 1.0
     elif packet["scoring_mode"] == "fact_match":
-        facts = packet["required_facts"]
+        required_facts = packet["required_facts"]
         is_count = packet["expected_answer_type"] == "count"
         answer_text = "" if record.answer is None else _as_text(record.answer)
         earned = 0.0
-        total = sum(fact["points"] for fact in facts)
-        for fact in facts:
+        total = sum(fact["points"] for fact in required_facts)
+        for fact in required_facts:
             preview = fact["fact_preview"]
             matched = _fact_matches(preview, answer_text, is_count)
+            method = "exact" if matched else "judge"
             if not matched:
                 judged = True
                 matched = judge(packet["question_text"], preview, record.answer)
+            if facts is not None:
+                facts.append({"question_id": record.question_id, "fact_id": fact.get("fact_id", ""),
+                              "matched": matched, "method": method})
             if matched:
                 earned += fact["points"]
         credit = earned / total
@@ -223,7 +227,7 @@ def load_packets(path: Path) -> dict[str, dict]:
 
 def score_results(records: Iterable[AnswerRecord], cfg: dict, judge: JudgeFact,
                   *, corpus_root: Path | None = None, questions_path=None,
-                  packets_path=None) -> list[Score]:
+                  packets_path=None, facts: list | None = None) -> list[Score]:
     paths = cfg["paths"]
     packets = load_packets(packets_path or (ROOT / paths["entlore"] / "golden_packets.jsonl"))
     metadata = {q.id: (q.tier, q.bucket) for q in load_questions(cfg, path=questions_path)}
@@ -254,7 +258,7 @@ def score_results(records: Iterable[AnswerRecord], cfg: dict, judge: JudgeFact,
             custodians = {source.custodian_of(_doc_id(p)) for p in required_evidence(packet)}
             bucket = _bucket_for(custodians, tier, packet["answer_status"])
         scores.append(score_record(record, packet, tier=tier, bucket=bucket,
-                                   paragraph_count=paragraph_count, judge=judge))
+                                   paragraph_count=paragraph_count, judge=judge, facts=facts))
     return scores
 
 
@@ -334,7 +338,13 @@ def main(argv=None):
     judge = Judge(LLM(cfg))
     records = (record for path in args.results for record in read_jsonl(path)
                if args.split is None or record.split == args.split)
-    scores = score_results(records, cfg, judge, questions_path=args.questions, packets_path=args.packets)
+    facts = []
+    scores = score_results(records, cfg, judge, questions_path=args.questions, packets_path=args.packets, facts=facts)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.with_name(args.out.stem + "_facts.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=["question_id", "fact_id", "matched", "method"])
+        writer.writeheader()
+        writer.writerows(facts)
     write_scores(args.out, scores)
     write_summary(args.summary, scores, judge.spend_usd)
 
