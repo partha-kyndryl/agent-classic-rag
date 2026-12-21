@@ -118,7 +118,10 @@ class DockerSandbox:
             out = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
             err = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
             err = (err + f"\n[TIMEOUT after {self.timeout_s}s]").strip()
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=10, env=env)
+            try:
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=10, env=env)
+            except subprocess.TimeoutExpired:
+                pass  # best-effort cleanup: a slow engine must not lose the question
         stdout, cut_out = _truncate(out, self.max_output_chars)
         stderr, cut_err = _truncate(err, self.max_output_chars // 2)
         return ExecResult(command, exit_code, stdout, stderr, time.monotonic() - start, timed_out,
