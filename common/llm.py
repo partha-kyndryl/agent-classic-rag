@@ -5,7 +5,7 @@ from typing import Any, Optional
 
 from common.config import ROOT
 
-RETRYABLE = ("Throttling", "ServiceUnavailable", "InternalServer", "ModelTimeout")
+RETRYABLE = ("Throttling", "ServiceUnavailable", "InternalServer", "ModelTimeout", "ModelError")
 
 
 class BudgetExceeded(Exception):

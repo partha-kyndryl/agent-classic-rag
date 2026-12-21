@@ -113,3 +113,16 @@ def test_model_default_output_limit_applies_only_when_the_call_sets_none(cfg, fa
     llm.converse("us.openai.gpt-6.2-sol", MSG, max_tokens=100, purpose="x")
     llm.converse("answer", MSG, purpose="x")
     assert [c["inferenceConfig"]["maxTokens"] for c in fake.calls] == [8192, 100, 2048]
+
+
+def test_a_transient_model_error_is_retried(cfg):
+    class ModelError(FakeBedrock):
+        def invoke_model(self, **kw):
+            if not self.calls:
+                self.calls.append(kw)
+                raise type("ModelErrorException", (Exception,), {})("unexpected error, try again")
+            return super().invoke_model(**kw)
+
+    flaky = ModelError()
+    assert LLM(cfg, client=flaky, retry_sleep_s=0).embed(["a"], purpose="x") == [[0.1, 0.2]]
+    assert len(flaky.calls) == 2

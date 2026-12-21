@@ -53,6 +53,22 @@ def _chunk_documents(documents, settings):
     return chunks
 
 
+EMBED_CHECKPOINT = 2000  # vectors saved per step, so a build that dies keeps what it embedded
+
+
+def _embed_cached(llm, cfg, texts, purpose, operation, workers, folder):
+    model = cfg["models"]["embed"]
+    files = [folder / f"{digest(model + chr(0) + text)}.npy" for text in texts]
+    todo = [i for i, file in enumerate(files) if not file.exists()]
+    for start in range(0, len(todo), EMBED_CHECKPOINT):
+        part = todo[start:start + EMBED_CHECKPOINT]
+        vectors, _ = embed(llm, cfg, [texts[i] for i in part], purpose, operation, workers)
+        for i, vector in zip(part, vectors):
+            with atomic_file(files[i]) as temporary, temporary.open("wb") as out:
+                np.save(out, np.asarray(vector, dtype=np.float32))
+    return [np.load(file) for file in files]
+
+
 def _contextualize(chunks, documents, llm, model, path, operation, workers=1):
     pending = {}
     for chunk in chunks.values():
@@ -119,7 +135,8 @@ def _update(index, documents, removed_docs, cfg, settings, path, ledger, phase):
     embed_operation = "embed_corpus" if building else "embed_changes"
     with op(embed_operation, "embed") as step:
         texts = [c.search_text for c in chunks.values()]
-        vectors, _ = embed(llm, cfg, texts, embed_operation, step, settings.workers)
+        vectors = _embed_cached(llm, cfg, texts, embed_operation, step, settings.workers,
+                                path.parent / "vectors")
 
     with op("build_faiss" if building else "add_faiss", "faiss"):
         if vectors:
