@@ -111,7 +111,7 @@ class DockerSandbox:
         timed_out = False
         try:
             proc = subprocess.run(cmd, input=command, capture_output=True, text=True,
-                                  timeout=self.timeout_s, env=env)
+                                  errors="replace", timeout=self.timeout_s, env=env)
             exit_code, out, err = proc.returncode, proc.stdout or "", proc.stderr or ""
         except subprocess.TimeoutExpired as exc:
             timed_out, exit_code = True, 124
