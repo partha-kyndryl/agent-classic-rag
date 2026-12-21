@@ -11,6 +11,7 @@ custodians' guides. No index, no chunking, no retrieval pipeline. Rungs differ o
   E6: E5 + print the one to three answering articles in full before answering (added after WixQA)
   E7: a corpus-agnostic skill + the corpus's frozen field notes (agent_exec/fieldnotes.py), no guides
   E7-nonotes: the E7 skill alone (ablation)
+  E9: E7-nonotes, answering as the expert: "answer comprehensively" replaces "print only what you use"
 """
 import hashlib
 import json
@@ -32,7 +33,7 @@ RUNGS = {"E1": ("E1", True), "E2": ("E2", True), "E3": ("E3", True), "E4": ("E4"
          "E5": ("E5", True), "E5-noguides": ("E5", False),
          "E5-mesh": ("E5", True), "E6": ("E6", True),
          "E7": ("E7", "notes"), "E7-nonotes": ("E7", False),
-         "E8": ("E8", False)}  # rung -> (skill, /guides: True, "notes" or False)
+         "E8": ("E8", False), "E9": ("E9", False)}  # rung -> (skill, /guides: True, "notes" or False)
 MESH_RUNGS = {"E5-mesh"}
 
 
