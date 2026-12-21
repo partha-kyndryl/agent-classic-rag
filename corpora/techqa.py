@@ -29,9 +29,10 @@ def folder(doc_id: str) -> str:
     return "other"
 
 
-def sample_ids(all_ids, gold: set, total: int = TOTAL, seed: int = SEED) -> set:
+def sample_ids(all_ids, gold: set, total: int | None = None, seed: int = SEED) -> set:
+    total = TOTAL if total is None else total
     others = sorted(set(all_ids) - gold)
-    return set(gold) | set(random.Random(seed).sample(others, total - len(gold)))
+    return set(gold) | set(random.Random(seed).sample(others, min(max(total - len(gold), 0), len(others))))
 
 
 def technotes(path: Path):
