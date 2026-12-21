@@ -303,3 +303,25 @@ def test_batches_that_fail_are_retried_once_in_smaller_batches(cfg, tmp_path):
 
     assert manifest["skipped"] == []
     assert "ArgoWorkflow" in {e["term"] for e in _jsonl(out / "knowledge_base" / "glossary.jsonl")}
+
+
+def test_a_run_that_dies_late_keeps_finished_stages_for_reuse(cfg, tmp_path):
+    import pytest
+    from botocore.exceptions import TokenRetrievalError
+
+    def expire(_):
+        raise TokenRetrievalError(provider="sso", error_msg="Token has expired")
+
+    out = tmp_path / "guides"
+    with pytest.raises(TokenRetrievalError):
+        prepare(cfg, _llm(cfg, {"catalog": expire}), Ledger(cfg), out=out)
+    for custodian in ["incidents", "knowledge_base", "reports"]:
+        for name in ["guide.md", "triage.jsonl", "glossary.jsonl"]:
+            assert (out / custodian / name).exists()
+    assert not (out / "corpus_guide.md").exists()
+
+    fake = SmartFakeBedrock()
+    prepare(cfg, LLM(cfg, client=fake), Ledger(cfg), out=out, reuse=out)
+    assert _user_texts(fake, "Domain overview") == []
+    assert _user_texts(fake, '"selected"') == [] and _user_texts(fake, '"entries"') == []
+    load_guides(out, ["incidents", "knowledge_base", "reports"])
