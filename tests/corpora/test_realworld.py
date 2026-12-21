@@ -106,3 +106,17 @@ def test_stats_counts_documents_characters_and_facts(tmp_path):
     realworld.write_dataset(tmp_path, docs, questions, packets)
     assert realworld.stats(tmp_path) == {"documents": 2, "characters": 15, "questions": 3,
                                          "facts_median": 2.0, "facts_mean": 2.0, "unanswerable_share": 0.333}
+
+
+def test_financebench_parts_group_whole_pages_under_the_cap():
+    pages = ["a" * 6000, "b" * 6000, "c" * 6000, "d" * 30000, "e" * 100]
+    parts = financebench.page_parts(pages, cap_tokens=4000)   # 4 chars per token: 16,000 chars
+    assert [(first, last) for first, last, _ in parts] == [(1, 2), (3, 3), (4, 4), (5, 5)]
+    assert parts[0][2] == "## Page 1\n\n" + "a" * 6000 + "\n\n## Page 2\n\n" + "b" * 6000
+
+
+def test_financebench_evidence_page_maps_to_its_part():
+    parts = [(1, 2, ""), (3, 3, ""), (4, 9, "")]
+    assert financebench.part_id("3M_2018_10K", 4, 9) == "3M_2018_10K_p004-009"
+    assert financebench.part_for_page("3M_2018_10K", parts, evidence_page_num=5) == "3M_2018_10K_p004-009"  # 0-based
+    assert financebench.part_for_page("3M_2018_10K", parts, evidence_page_num=0) == "3M_2018_10K_p001-002"
