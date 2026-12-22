@@ -340,3 +340,26 @@ def test_usage_totals_carry_cached_input_tokens(cfg):
     usage.ask(OneCall(), Ledger(cfg), cfg["models"]["answer"], "answer_llm", "q")
     usage.ask(OneCall(), Ledger(cfg), cfg["models"]["answer"], "answer_llm", "q")
     assert (usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (2000, 1600, 200)
+
+
+def test_a_build_that_dies_while_embedding_keeps_the_vectors_it_finished(cfg, work, bedrock,
+                                                                        monkeypatch):
+    monkeypatch.setattr(system, "EMBED_CHECKPOINT", 2)
+    real = bedrock.invoke_model
+    attempts = []
+
+    def dies_on_the_third(**kw):
+        attempts.append(kw)
+        if len(attempts) == 3:
+            raise RuntimeError("model gone")
+        return real(**kw)
+
+    bedrock.invoke_model = dies_on_the_third
+    with pytest.raises(RuntimeError):
+        system.build(cfg, "R1", Ledger(cfg))
+    bedrock.invoke_model = real
+    embedded = sum("messages" not in call for call in bedrock.calls)
+
+    system.build(cfg, "R1", Ledger(cfg))
+    index = Index.load(snapshot_path(cfg, rung_config("R1")))
+    assert sum("messages" not in call for call in bedrock.calls) - embedded == len(index.chunks) - 2

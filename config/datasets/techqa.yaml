@@ -1,0 +1,21 @@
+# TechQA dev set (huggingface.co/datasets/PrimeQA/TechQA, CDLA-Permissive-1.0): 310 forum questions
+# (160 answerable, 150 unanswerable) over 20,000 IBM technotes (all 148 gold + seeded sample, seed 7).
+# Select with HOLYFIELD_DATASET=techqa. Build with python -m corpora.techqa.
+paths:
+  entlore: data/techqa                    # gold (golden_packets.jsonl); never readable by systems
+  source_corpus: data/techqa/corpus
+  work_corpus: runs/techqa/corpus
+  runs: runs/techqa
+  results: results/techqa
+  questions: data/techqa/selected_questions.json
+  ops_ledger: runs/techqa/ops_ledger.jsonl
+guides:
+  out: runs/techqa/guides
+agent_exec:
+  guides: runs/techqa/guides
+custodians:                              # id-prefix folder -> custodian
+  apar: apar
+  technote: technote
+  download: download
+  documentation: documentation
+  other: other

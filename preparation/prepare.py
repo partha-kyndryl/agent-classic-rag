@@ -225,6 +225,9 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
             raise GuideError(f"{custodian}: the survey produced no usable card")
         cards[custodian] = card
         survey_terms[custodian] = terms
+        # Each finished stage is written as it ends, so a run that dies later can --reuse it.
+        (out_root / custodian).mkdir(parents=True, exist_ok=True)
+        (out_root / custodian / "guide.md").write_text(card)
     walls["survey"] = time.monotonic() - start
     _log_stage(ledger, "survey", walls["survey"], survey_usage.cost_usd)
 
@@ -271,6 +274,8 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
         glossary[custodian] = kept + entries
         skipped.extend({"stage": "glossary", "custodian": custodian, "item": term, "reason": r}
                        for term, r in batch_skipped)
+        _write_jsonl(out_root / custodian / "triage.jsonl", triage[custodian])
+        _write_jsonl(out_root / custodian / "glossary.jsonl", glossary[custodian])
         _add_usage(glossary_usage, usage)
     walls["glossary"] = time.monotonic() - start
     _log_stage(ledger, "glossary", walls["glossary"], glossary_usage.cost_usd)
@@ -290,6 +295,7 @@ def prepare(cfg, llm, ledger, out=None, dry_run=False, reuse=None):
             [1] if reuse else [batch_size, 1], workers)
         _add_usage(catalog_usage, usage)
         catalog[custodian] = sorted(list(reused.values()) + new_entries, key=lambda e: e["doc_id"])
+        _write_jsonl(out_root / custodian / "catalog.jsonl", catalog[custodian])
         skipped.extend({"stage": "catalog", "custodian": custodian, "item": doc_id, "reason": r}
                        for doc_id, r in batch_skipped)
     walls["catalog"] = time.monotonic() - start
