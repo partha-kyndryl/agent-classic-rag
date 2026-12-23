@@ -29,6 +29,17 @@ def test_single_value_answer_is_one_fact():
     assert realworld.split_facts("$1577.00") == ["$1577.00"]
 
 
+def test_a_value_or_verdict_is_never_mistaken_for_a_list_marker():
+    # FinanceBench answers that lost a sign, a leading digit or their verdict to the list-marker rule.
+    for value in ("-0.02", "-3.7", "24.26", "1.9%", "101.5%", "0.66"):
+        assert realworld.split_facts(value) == [value]
+    assert realworld.split_facts("Yes. It decreased.") == ["Yes.", "It decreased."]
+    assert realworld.split_facts("No. Microsoft decreased its debt by $2.5bn.") == [
+        "No. Microsoft decreased its debt by $2.5bn."]
+    assert realworld.split_facts("a) first\n(b) second\n1. third\n-0.4% fourth") == [
+        "first", "second", "third", "0.4% fourth"]
+
+
 def test_unanswerable_packet_has_the_not_in_corpus_gold():
     p = realworld.packet("q1", "Why?", None, [])
     assert p["answer_status"] == "unanswerable"

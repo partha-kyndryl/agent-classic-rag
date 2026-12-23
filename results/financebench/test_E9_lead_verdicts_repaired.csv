@@ -1,0 +1,36 @@
+question_id,strict_correct,lead_correct,reason
+financebench_id_00005,0,1,gold uses operating-only working capital; E9 standard definition
+financebench_id_00080,0,1,balance-sheet working capital 57.5-45.1=12.4B; gold 1.6B is operating-only (leaves out cash 7.8B and ST investments 3.1B; its own sum is 1.548B)
+financebench_id_00215,0,1,yes capital intensive as gold; different supporting metric
+financebench_id_00216,0,1,judge misread: said not healthy on quick ratio 0.54
+financebench_id_00283,0,0,question has no date; E9 used 2019 10-K
+financebench_id_00438,0,1,rounding: 2.1 pt vs gold 2.2 pt
+financebench_id_00460,0,1,yes decline; E9 counts true on another basis (gold 982->969 domestic segment)
+financebench_id_00499,0,0,opposite verdict to gold on capital intensity (gold inconsistent with CVS case)
+financebench_id_00517,0,1,judge misread: three segments >20% as gold
+financebench_id_00540,0,1,textbook average-inventory turnover; gold used year-end
+financebench_id_00585,0,1,gold sign wrong: 10-K reports (0.6)% 2022 vs 14.8% 2021 as E9
+financebench_id_00601,0,0,question names no company; E9 answered for Amcor
+financebench_id_00603,0,1,judge misread: 47 new stores; FY note is gold rationale
+financebench_id_00651,0,0,opposite verdict on EPS growth; E9 used later guidance
+financebench_id_00678,0,1,judge: margin 4.8->5.3% as gold; $ gross profit not asked
+financebench_id_00790,0,0,opposite verdict to gold on capital intensity (gold inconsistent with 3M case)
+financebench_id_00807,0,1,"0.85 by cash+securities+receivables, also gives 0.96 by current assets less inventory; both below 1x, verdict No matches"
+financebench_id_01009,0,0,listed countries not operating regions
+financebench_id_01107,0,1,judge: yes with ongoing litigation examples; gold list is examples
+financebench_id_01148,0,1,judge misread: packaging industry
+financebench_id_01226,0,1,judge misread: inflation plus Combat Arms/PFAS charges as gold
+financebench_id_01328,0,1,income statement has no restructuring line (411 is in cash flow and note): 0 per question
+financebench_id_01346,0,1,rounding: 20.2->22.9% vs gold 20->23%
+financebench_id_01902,0,1,top line = revenue: Computing & Mobile highest; gold read it as growth
+financebench_id_01911,0,1,both find adjusted EBIT negative; gold states 0 by convention
+financebench_id_02119,0,0,used book value 82.20; tangible book 66.56 is the sound liquidation basis
+financebench_id_02416,0,0,question says 'this 10K' with no year; E9 used 2022 10-K
+financebench_id_02419,0,1,gold stale: Upjohn spin completed 2020
+financebench_id_03473,0,1,"1.46% = 0.0146, which is 0.01 as a two-decimal ratio; gold 0.01 written as a fraction"
+financebench_id_04171,0,1,rounding: 302.578 vs gold 303
+financebench_id_04672,0,1,rounding: 8.738 vs gold 8.70
+financebench_id_04980,0,1,rounding: 4.625 vs gold 4.60
+financebench_id_05718,0,1,rounding: 0.389 vs gold 0.40
+financebench_id_06272,0,1,79.82% = 0.80 as a two-decimal ratio; gold 0.8 written as a fraction
+financebench_id_10420,0,1,ROA -1.42% on consolidated net loss; gold -0.02 uses net loss attributable to AES (-1.53%)

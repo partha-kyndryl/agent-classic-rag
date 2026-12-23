@@ -14,7 +14,10 @@ from statistics import median
 NOT_IN_CORPUS = "not in corpus"
 _ABBREVIATIONS = {"inc", "co", "corp", "ltd", "llc", "no", "nos", "sec", "mr", "ms", "mrs", "dr", "vs", "etc",
                   "e.g", "i.e", "u.s", "u.k", "st", "jr", "sr", "fig", "approx", "art", "para", "cf"}
-_BULLET = re.compile(r"^\s*(?:[-*\u2022\u25cf\u2013]|\(?[a-z0-9]{1,3}[.)])\s*(?=\S)", re.I)
+# A dash touching its text is a list marker unless the line is just a number ("-0.02"); a numbered or
+# lettered marker needs a space after it, so "24.26" and "Yes." stay whole.
+_BULLET = re.compile(r"^\s*(?:[*\u2022\u25cf\u2013]\s*|-(?![\d.,]+%?$)\s*|\(?(?:\d{1,3}|[a-z])[.)]\s+)(?=\S)",
+                     re.I)
 _BOUNDARY = re.compile(r"(?<=[.!?])[\"')\]]?\s+(?=[\"'(\[]?[A-Z0-9$])")
 
 
