@@ -94,6 +94,17 @@ def test_r3g_answer_prompt_carries_guide_card_glossary_and_catalog(cfg, built):
     assert "department: Platform Ops Dept" in user_text
 
 
+def test_r3g_answer_marks_the_guide_briefing_as_a_cache_prefix(cfg, built):
+    # The briefing is the same for every question; without a cache point it was written to the
+    # prompt cache on every call and never read back (issue #61).
+    bedrock = ScriptedBedrock()
+    record = system.answer(question("What does Zeleneon store?"), "R3G", cfg, LLM(cfg, client=bedrock), built)
+    answer_call = bedrock.calls[-1]
+    briefing = json.loads(open(record.trace_path).read())["final_prompt"]["system"]
+    assert answer_call["system"] == [{"text": briefing}, {"cachePoint": {"type": "default"}}]
+    assert "What does Zeleneon store?" not in briefing
+
+
 def test_r3g_missing_guides_raises_clear_error(cfg, built):
     cfg["guides"]["out"] = str(cfg["paths"]["runs"]) + "/no_such_guides"
     with pytest.raises(GuideError):

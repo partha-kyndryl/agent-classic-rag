@@ -199,7 +199,11 @@ def run_answer(question, rung, cfg, llm, ledger):
             system_text = ANSWER_RULES
             prompt = f"Question: {question.question}\n\nEvidence:\n{evidence}"
         trace["final_prompt"] = {"system": system_text, "user": prompt}
-        result = usage.ask(llm, ledger, "answer", "answer_llm", prompt, system=[{"text": system_text}])
+        system_blocks = [{"text": system_text}]
+        if settings.guides:
+            # The briefing is identical for every question: mark it so the provider reuses it (#61).
+            system_blocks.append({"cachePoint": {"type": "default"}})
+        result = usage.ask(llm, ledger, "answer", "answer_llm", prompt, system=system_blocks)
         trace.update(raw_response=result.raw, response_text=result.text)
         try:
             answer, citations, abstained = parse_answer(result.text)
