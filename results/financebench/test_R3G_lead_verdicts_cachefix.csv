@@ -1,0 +1,54 @@
+question_id,strict_correct,lead_correct,reason
+financebench_id_00005,0,1,same as original audit: standard working capital 2.278B
+financebench_id_00080,0,1,gold wrong; 12.4B
+financebench_id_00215,0,1,yes capital intensive
+financebench_id_00216,0,1,not healthy on quick ratio 0.54
+financebench_id_00283,0,0,105M remaining of revised 700M estimate; not the gold figure
+financebench_id_00460,0,1,yes decline; ends at 969 domestic stores as gold
+financebench_id_00499,0,0,opposite verdict to gold
+financebench_id_00517,0,0,"product vs service split, says no category breakdown; misses the three segments"
+financebench_id_00521,0,0,declined
+financebench_id_00540,0,1,textbook average-inventory turnover 12.1; gold used year-end (same rule as E9)
+financebench_id_00585,0,1,matches 10-K (0.6)% vs 14.8%
+financebench_id_00591,0,0,declined
+financebench_id_00601,0,0,question names no company; answered Amcor
+financebench_id_00605,0,0,declined
+financebench_id_00606,0,0,declined
+financebench_id_00651,0,0,opposite verdict
+financebench_id_00669,0,0,currency and pricing only; misses COVID vaccine exit costs and commodity inflation
+financebench_id_00685,0,1,yes consistent with 2011-2022 data; no FY2023 figure (as the original run's strict pass)
+financebench_id_00735,0,0,declined
+financebench_id_00790,0,0,opposite verdict to gold
+financebench_id_00799,0,0,declined
+financebench_id_00807,0,1,0.85 by cash+securities+receivables; gold 0.96 by current assets less inventory
+financebench_id_01009,0,0,"listed countries, not operating regions"
+financebench_id_01028,0,0,"listed countries, not operating regions"
+financebench_id_01077,0,1,"same acquisitions as gold, FY2022"
+financebench_id_01107,0,1,yes with litigation examples
+financebench_id_01226,0,1,inflation plus special items
+financebench_id_01290,0,1,airlines and US government named; 40% share not asked
+financebench_id_01328,0,1,no restructuring line in income statement
+financebench_id_01346,0,1,rounding
+financebench_id_01902,0,1,top line = revenue
+financebench_id_01911,0,1,negative EBIT coverage
+financebench_id_02024,0,0,declined
+financebench_id_02119,0,0,book value not tangible book
+financebench_id_02416,0,0,no year; answered an older 10-K
+financebench_id_02419,0,1,gold stale
+financebench_id_02981,0,0,declined
+financebench_id_03471,0,0,declined
+financebench_id_03473,0,1,"1.46% = 0.0146, which is 0.01 as a two-decimal ratio"
+financebench_id_03849,0,0,declined
+financebench_id_04103,0,0,declined
+financebench_id_04171,0,1,rounding
+financebench_id_04254,0,0,declined
+financebench_id_04458,0,0,declined
+financebench_id_04481,0,0,declined
+financebench_id_04672,0,1,rounding
+financebench_id_04735,0,0,declined
+financebench_id_04980,0,1,rounding
+financebench_id_05718,0,1,rounding
+financebench_id_06247,0,0,declined
+financebench_id_07661,0,0,173.11M wrong; 10-K reports 381.6M
+financebench_id_10130,0,0,declined
+financebench_id_10420,0,0,declined
