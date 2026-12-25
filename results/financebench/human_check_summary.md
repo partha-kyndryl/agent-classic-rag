@@ -23,4 +23,4 @@ against the corpus; six verdicts were changed on that recheck (items 4, 11, 12, 
   The human credited a sound answer for any filing the question allows; the audit applies that rule to both systems,
   which brings the human check and the audit to 22 of 22 agreement on the failures.
 - Scaled to each system's 35 judged failures (declines excluded): Holyfield 115 + 35 x 9/11 = 144, Tyson
-  97 + 35 x 8/11 = 122. The audit gives 143 and 122. Eleven answers per system is a small sample: a check on the audit.
+  97 + 35 x 8/11 = 122. The audit gives 144 and 123 (00283, a third underspecified question outside the sample, credited to both by the same rule). Eleven answers per system is a small sample: a check on the audit.
