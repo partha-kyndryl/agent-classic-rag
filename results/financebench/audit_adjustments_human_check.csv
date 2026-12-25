@@ -1,0 +1,6 @@
+question_id,system,audit_before,audit_after,reason
+financebench_id_01902,holyfield,1,0,"'performed best by top line': named the largest category (Computing and Mobile Phones), whose revenue fell 7.3%; Entertainment grew most"
+financebench_id_02416,holyfield,0,1,"underspecified: 'this 10K' with no year; Arena, GBT, Biohaven are the 2022 10-K's acquisitions"
+financebench_id_02416,tyson,0,1,"underspecified: 'this 10K' with no year; Hospira, Anacor, Medivation are real acquisitions from the 2015-17 10-Ks"
+financebench_id_00601,holyfield,0,1,"underspecified: no company named; Amcor FY2023 10-K supports the answer (SG&A 8.8% -> 8.5%, exchange rates)"
+financebench_id_00601,tyson,0,1,"underspecified: no company named; same Amcor answer, supported by its FY2023 10-K"

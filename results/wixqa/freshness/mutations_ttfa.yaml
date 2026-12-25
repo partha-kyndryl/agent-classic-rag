@@ -1,0 +1,80 @@
+# Time to Fresh Answer on WixQA (paper section 9.5). Written 2026-12-24 before any run.
+# Each edit changes one fact in the single article that a question's reference answer cites. Every question was
+# answered fully correctly by both frozen systems (E9, R3G) on day 1, and none of the articles changed on day 2.
+# Runs against the day-2 corpus (5,910 articles), which Tyson's index is synced to.
+# fresh_ok (harness): expect_after appears in the post-edit answer and expect_before, if given, does not.
+- id: F01-billing-label
+  kind: modify
+  question_id: wix-e-054
+  path: account_domains/account_billing/changing-the-subscription-period-of-your-premium-plan.md
+  old: "Click Change Billing Cycle."
+  new: "Click Edit Billing Frequency."
+  expect_after: Edit Billing Frequency
+  expect_before: Change Billing Cycle
+- id: F02-workspace-label
+  kind: modify
+  question_id: wix-e-101
+  path: account_domains/google_workspace/google-workspace-error-message-your-subscription-has-been-suspended-by-your-reseller.md
+  old: "Click Renew Subscription if prompted"
+  new: "Click Restore Workspace if prompted"
+  expect_after: Restore Workspace
+  expect_before: Renew Subscription
+- id: F03-cache-label
+  kind: modify
+  question_id: wix-e-130
+  path: site_building/site_performance/clearing-your-browsers-cache.md
+  old: "Click Clear data"
+  new: "Click Wipe stored data"
+  expect_after: Wipe stored data
+- id: F04-font-size-limit
+  kind: modify
+  question_id: wix-e-165
+  path: site_building/wix_editor/wix-editor-changing-your-text-font.md
+  old: "6 and 999"
+  new: "6 and 640"
+  expect_after: "640"
+  expect_before: "999"
+- id: F05-email-upgrade-label
+  kind: modify
+  question_id: wix-e-003
+  path: marketing_growth/email_marketing/email-marketing-upgrading-your-email-marketing-plan.md
+  old: "Under Monthly Balance click Upgrade."
+  new: "Under Email Credits click Upgrade."
+  expect_after: Email Credits
+  expect_before: Monthly Balance
+- id: F06-refund-confirm-label
+  kind: modify
+  question_id: wix-e-020
+  path: commerce/wix_payments/adding-funds-to-cover-refunds-in-your-wix-payments-account.md
+  old: "Click Refund and confirm by clicking Yes, Refund."
+  new: "Click Refund and confirm by clicking Yes, Issue Refund."
+  expect_after: Issue Refund
+- id: F07-provider-label
+  kind: modify
+  question_id: wix-e-041
+  path: commerce/wix_payments/disconnecting-a-payment-provider.md
+  old: "Click Manage next to the relevant payment provider."
+  new: "Click Provider Options next to the relevant payment provider."
+  expect_after: Provider Options
+- id: F08-uk-requirement
+  kind: modify
+  question_id: wix-e-066
+  path: commerce/wix_payments/wix-payments-verification-process.md
+  old: "If you're a sole proprietor in the UK, make sure to submit a business bank account."
+  new: "If you're a sole proprietor in the UK, make sure to submit a business bank account and a VAT registration certificate."
+  expect_after: VAT registration certificate
+- id: F09-canada-card-fee
+  kind: modify
+  question_id: wix-e-082
+  path: commerce/wix_payments/wix-payments-service-fees.md
+  old: "2.9% of the transaction amount + 0.30 CAD Apple Pay"
+  new: "3.2% of the transaction amount + 0.30 CAD Apple Pay"
+  expect_after: "3.2%"
+- id: F10-inventory-label
+  kind: modify
+  question_id: wix-e-175
+  path: commerce/wix_stores/wix-stores-updating-inventory.md
+  old: "Update Inventory at the top right."
+  new: "Bulk Stock Editor at the top right."
+  expect_after: Bulk Stock Editor
+  expect_before: Update Inventory
