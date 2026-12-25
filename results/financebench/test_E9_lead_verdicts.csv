@@ -12,12 +12,12 @@ financebench_id_01148,0,1,judge misread: packaging industry
 financebench_id_01226,0,1,judge misread: inflation plus Combat Arms/PFAS charges as gold
 financebench_id_00678,0,1,judge: margin 4.8->5.3% as gold; $ gross profit not asked
 financebench_id_01107,0,1,judge: yes with ongoing litigation examples; gold list is examples
-financebench_id_00080,0,1,gold wrong: PayPal working capital 57.5-45.1=12.4B
+financebench_id_00080,0,1,balance-sheet working capital 57.5-45.1=12.4B; gold 1.6B is operating-only (leaves out cash 7.8B and ST investments 3.1B; its own sum is 1.548B)
 financebench_id_02419,0,1,gold stale: Upjohn spin completed 2020
 financebench_id_00005,0,1,gold uses operating-only working capital; E9 standard definition
 financebench_id_00585,0,1,gold sign wrong: 10-K reports (0.6)% 2022 vs 14.8% 2021 as E9
 financebench_id_00540,0,1,textbook average-inventory turnover; gold used year-end
-financebench_id_10420,0,1,ROA -1.42% from statements; gold 0.02 lost its sign
+financebench_id_10420,0,1,ROA -1.42% on consolidated net loss; gold -0.02 uses net loss attributable to AES (-1.53%)
 financebench_id_00460,0,1,yes decline; E9 counts true on another basis (gold 982->969 domestic segment)
 financebench_id_00215,0,1,yes capital intensive as gold; different supporting metric
 financebench_id_01902,0,1,top line = revenue: Computing & Mobile highest; gold read it as growth
